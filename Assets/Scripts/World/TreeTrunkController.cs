@@ -40,13 +40,18 @@ namespace ChristmasTree
 
         public void OnHoldProgress(float progress)
         {
+            SetLeverProgress(progress);
+        }
+
+        public void SetLeverProgress(float progress)
+        {
             if (_isUpright || trunkPivot == null)
                 return;
 
             float eased = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(progress));
             trunkPivot.localRotation = Quaternion.Slerp(Quaternion.Euler(fallenEuler), Quaternion.identity, eased);
 
-            if (progress - _lastCreakProgress >= 0.32f)
+            if (Mathf.Abs(progress - _lastCreakProgress) >= 0.30f)
             {
                 _lastCreakProgress = progress;
                 if (ChristmasAudio.Instance != null)

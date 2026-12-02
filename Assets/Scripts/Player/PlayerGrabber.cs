@@ -18,6 +18,7 @@ namespace ChristmasTree
 
         private GrabbableItem _heldItem;
         private IHoldInteractable _activeHoldTarget;
+        private PhysicsLogLever _activeLever;
         private float _holdElapsed;
         private float _grabbedAtTime;
         private AttachSocket _targetedSocket;
@@ -27,9 +28,17 @@ namespace ChristmasTree
         public string CurrentPrompt { get; private set; }
         public bool HasInteractTarget { get; private set; }
         public bool IsSnapping => _heldItem != null && _targetedSocket != null;
-        public float HoldProgress => _activeHoldTarget != null && _activeHoldTarget.HoldDuration > 0f
-            ? Mathf.Clamp01(_holdElapsed / _activeHoldTarget.HoldDuration)
-            : 0f;
+        public float HoldProgress
+        {
+            get
+            {
+                if (_activeLever != null)
+                    return _activeLever.Progress;
+                if (_activeHoldTarget != null && _activeHoldTarget.HoldDuration > 0f)
+                    return Mathf.Clamp01(_holdElapsed / _activeHoldTarget.HoldDuration);
+                return 0f;
+            }
+        }
         public GrabbableItem HeldItem => _heldItem;
         public Vector3 HoldWorldPosition => holdPoint != null
             ? holdPoint.TransformPoint(_heldItem != null ? _heldItem.HoldOffset : new Vector3(0f, -0.2f, 0.85f))
@@ -113,6 +122,19 @@ namespace ChristmasTree
 
         private void UpdateLookingAtTarget(bool primaryDown, bool primaryHeld, bool primaryUp)
         {
+            if (_activeLever != null)
+            {
+                if (primaryHeld && !_activeLever.IsCompleted && playerCamera != null)
+                {
+                    Vector3 pullTarget = playerCamera.transform.position + playerCamera.transform.forward * 2.2f;
+                    _activeLever.PullToward(pullTarget);
+                    CurrentPrompt = _activeLever.PromptText;
+                    HasInteractTarget = true;
+                    return;
+                }
+                _activeLever = null;
+            }
+
             if (_activeHoldTarget != null)
             {
                 if (primaryHeld)
@@ -142,6 +164,16 @@ namespace ChristmasTree
 
             if (!FindTarget(out RaycastHit hit))
                 return;
+
+            var lever = hit.collider.GetComponentInParent<PhysicsLogLever>();
+            if (lever != null)
+            {
+                CurrentPrompt = lever.PromptText;
+                HasInteractTarget = !lever.IsCompleted;
+                if (primaryDown && !lever.IsCompleted)
+                    _activeLever = lever;
+                return;
+            }
 
             var holdInteractable = hit.collider.GetComponentInParent<IHoldInteractable>();
             if (holdInteractable != null && holdInteractable.CanInteract)
@@ -239,7 +271,8 @@ namespace ChristmasTree
 
         private static bool IsValidTargetCollider(Collider col)
         {
-            return col.GetComponentInParent<IHoldInteractable>() != null
+            return col.GetComponentInParent<PhysicsLogLever>() != null
+                || col.GetComponentInParent<IHoldInteractable>() != null
                 || col.GetComponentInParent<IClickInteractable>() != null
                 || col.GetComponentInParent<SupplyCrate>() != null
                 || col.GetComponentInParent<GrabbableItem>() != null;

@@ -1,0 +1,336 @@
+Shader "Universal Render Pipeline/Custom/TriplanarLit"
+{
+    Properties
+    {
+        _BaseMap ("Base Texture", 2D) = "white" {}
+        _BaseColor ("Base Color", Color) = (1, 1, 1, 1)
+        [Normal] _BumpMap ("Normal Map", 2D) = "bump" {}
+        _BumpScale ("Normal Strength", Float) = 1.0
+        _TopMap ("Top Texture (Snow/Cap)", 2D) = "white" {}
+        _TopColor ("Top Color", Color) = (1, 1, 1, 1)
+        [Normal] _TopBumpMap ("Top Normal Map", 2D) = "bump" {}
+        _TopBumpScale ("Top Normal Strength", Float) = 1.0
+        _TopBlend ("Top Blend Strength", Range(0, 1)) = 0.0
+        _TopThreshold ("Top Slope Threshold", Range(-1, 1)) = 0.3
+        _TopSoftness ("Top Blend Softness", Range(0.01, 1.0)) = 0.45
+        _TopNoiseStrength ("Top Edge Noise", Range(0, 1)) = 0.35
+        _TopNoiseScale ("Top Edge Noise Scale", Float) = 1.5
+        _TriplanarScale ("Triplanar Scale", Float) = 0.5
+        _TriplanarSharpness ("Blend Sharpness", Range(1, 16)) = 4.0
+        [Toggle] _ObjectSpace ("Use Object Space (Moving Objects)", Float) = 0.0
+        _Smoothness ("Smoothness", Range(0, 1)) = 0.25
+        _Metallic ("Metallic", Range(0, 1)) = 0.0
+        [HDR] _EmissionColor ("Emission Color", Color) = (0, 0, 0, 1)
+    }
+
+    SubShader
+    {
+        Tags
+        {
+            "RenderType" = "Opaque"
+            "RenderPipeline" = "UniversalPipeline"
+            "Queue" = "Geometry"
+        }
+
+        Pass
+        {
+            Name "ForwardLit"
+            Tags { "LightMode" = "UniversalForward" }
+
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT
+            #pragma multi_compile_fog
+            #pragma multi_compile_instancing
+
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+
+            TEXTURE2D(_BaseMap);
+            SAMPLER(sampler_BaseMap);
+            TEXTURE2D(_BumpMap);
+            SAMPLER(sampler_BumpMap);
+            TEXTURE2D(_TopMap);
+            SAMPLER(sampler_TopMap);
+            TEXTURE2D(_TopBumpMap);
+            SAMPLER(sampler_TopBumpMap);
+
+            CBUFFER_START(UnityPerMaterial)
+                float4 _BaseMap_ST;
+                half4 _BaseColor;
+                float4 _BumpMap_ST;
+                half _BumpScale;
+                float4 _TopMap_ST;
+                half4 _TopColor;
+                float4 _TopBumpMap_ST;
+                half _TopBumpScale;
+                half _TopBlend;
+                half _TopThreshold;
+                half _TopSoftness;
+                half _TopNoiseStrength;
+                float _TopNoiseScale;
+                float _TriplanarScale;
+                float _TriplanarSharpness;
+                float _ObjectSpace;
+                half _Smoothness;
+                half _Metallic;
+                half4 _EmissionColor;
+            CBUFFER_END
+
+            struct Attributes
+            {
+                float4 positionOS : POSITION;
+                float3 normalOS : NORMAL;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                float3 positionWS : TEXCOORD0;
+                float3 normalWS : TEXCOORD1;
+                float3 positionOS : TEXCOORD2;
+                float3 normalOS : TEXCOORD3;
+                half fogFactor : TEXCOORD4;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            Varyings vert(Attributes input)
+            {
+                Varyings output;
+                UNITY_SETUP_INSTANCE_ID(input);
+                UNITY_TRANSFER_INSTANCE_ID(input, output);
+
+                VertexPositionInputs posInputs = GetVertexPositionInputs(input.positionOS.xyz);
+                VertexNormalInputs normInputs = GetVertexNormalInputs(input.normalOS);
+
+                output.positionCS = posInputs.positionCS;
+                output.positionWS = posInputs.positionWS;
+                output.normalWS = normInputs.normalWS;
+                output.positionOS = input.positionOS.xyz;
+                output.normalOS = input.normalOS;
+                output.fogFactor = ComputeFogFactor(posInputs.positionCS.z);
+                return output;
+            }
+
+            half3 SampleTriplanar(TEXTURE2D_PARAM(tex, samp), float3 pos, float3 weights)
+            {
+                float2 uvX = pos.zy * _TriplanarScale;
+                float2 uvY = pos.xz * _TriplanarScale;
+                float2 uvZ = pos.xy * _TriplanarScale;
+
+                half3 cX = SAMPLE_TEXTURE2D(tex, samp, uvX).rgb;
+                half3 cY = SAMPLE_TEXTURE2D(tex, samp, uvY).rgb;
+                half3 cZ = SAMPLE_TEXTURE2D(tex, samp, uvZ).rgb;
+
+                return cX * weights.x + cY * weights.y + cZ * weights.z;
+            }
+
+            float3 SampleTriplanarNormal(TEXTURE2D_PARAM(tex, samp), float3 pos, float3 sampleNorm, float3 weights, half scale)
+            {
+                float2 uvX = pos.zy * _TriplanarScale;
+                float2 uvY = pos.xz * _TriplanarScale;
+                float2 uvZ = pos.xy * _TriplanarScale;
+
+                half3 tX = UnpackNormalScale(SAMPLE_TEXTURE2D(tex, samp, uvX), scale);
+                half3 tY = UnpackNormalScale(SAMPLE_TEXTURE2D(tex, samp, uvY), scale);
+                half3 tZ = UnpackNormalScale(SAMPLE_TEXTURE2D(tex, samp, uvZ), scale);
+
+                float3 nX = float3(tX.xy + sampleNorm.zy, abs(tX.z) * sampleNorm.x);
+                float3 nY = float3(tY.xy + sampleNorm.xz, abs(tY.z) * sampleNorm.y);
+                float3 nZ = float3(tZ.xy + sampleNorm.xy, abs(tZ.z) * sampleNorm.z);
+
+                return normalize(nX.zyx * weights.x + nY.xzy * weights.y + nZ.xyz * weights.z);
+            }
+
+            float Hash31(float3 p)
+            {
+                p = frac(p * 0.1031);
+                p += dot(p, p.yzx + 33.33);
+                return frac((p.x + p.y) * p.z);
+            }
+
+            float ValueNoise3D(float3 p)
+            {
+                float3 i = floor(p);
+                float3 f = frac(p);
+                f = f * f * (3.0 - 2.0 * f);
+
+                float n000 = Hash31(i + float3(0, 0, 0));
+                float n100 = Hash31(i + float3(1, 0, 0));
+                float n010 = Hash31(i + float3(0, 1, 0));
+                float n110 = Hash31(i + float3(1, 1, 0));
+                float n001 = Hash31(i + float3(0, 0, 1));
+                float n101 = Hash31(i + float3(1, 0, 1));
+                float n011 = Hash31(i + float3(0, 1, 1));
+                float n111 = Hash31(i + float3(1, 1, 1));
+
+                float nx00 = lerp(n000, n100, f.x);
+                float nx10 = lerp(n010, n110, f.x);
+                float nx01 = lerp(n001, n101, f.x);
+                float nx11 = lerp(n011, n111, f.x);
+
+                float nxy0 = lerp(nx00, nx10, f.y);
+                float nxy1 = lerp(nx01, nx11, f.y);
+                return lerp(nxy0, nxy1, f.z);
+            }
+
+            float Fbm3D(float3 p)
+            {
+                float v = ValueNoise3D(p) * 0.65;
+                v += ValueNoise3D(p * 2.17) * 0.35;
+                return v;
+            }
+
+            half4 frag(Varyings input) : SV_Target
+            {
+                UNITY_SETUP_INSTANCE_ID(input);
+
+                float3 normalWS = normalize(input.normalWS);
+                float3 samplePos = _ObjectSpace > 0.5 ? input.positionOS : input.positionWS;
+                float3 sampleNorm = normalize(_ObjectSpace > 0.5 ? input.normalOS : normalWS);
+
+                float3 weights = pow(abs(sampleNorm), _TriplanarSharpness);
+                weights /= max(weights.x + weights.y + weights.z, 0.0001);
+
+                half3 baseTex = SampleTriplanar(TEXTURE2D_ARGS(_BaseMap, sampler_BaseMap), samplePos, weights);
+                half3 albedo = baseTex * _BaseColor.rgb;
+                float3 blendedNorm = SampleTriplanarNormal(TEXTURE2D_ARGS(_BumpMap, sampler_BumpMap), samplePos, sampleNorm, weights, _BumpScale);
+                float3 baseNormalWS = _ObjectSpace > 0.5 ? normalize(TransformObjectToWorldNormal(blendedNorm)) : blendedNorm;
+
+                if (_TopBlend > 0.001h)
+                {
+                    half3 topTex = SampleTriplanar(TEXTURE2D_ARGS(_TopMap, sampler_TopMap), samplePos, weights);
+                    float3 topNorm = SampleTriplanarNormal(TEXTURE2D_ARGS(_TopBumpMap, sampler_TopBumpMap), samplePos, sampleNorm, weights, _TopBumpScale);
+                    half noise = (half)((Fbm3D(samplePos * _TopNoiseScale) - 0.5) * _TopNoiseStrength);
+                    half upMask = smoothstep(_TopThreshold - _TopSoftness, _TopThreshold + _TopSoftness, (half)baseNormalWS.y + noise) * _TopBlend;
+                    albedo = lerp(albedo, topTex * _TopColor.rgb, upMask);
+                    blendedNorm = normalize(lerp(blendedNorm, topNorm, upMask));
+                }
+
+                float3 finalNormalWS = _ObjectSpace > 0.5 ? normalize(TransformObjectToWorldNormal(blendedNorm)) : blendedNorm;
+
+                InputData inputData = (InputData)0;
+                inputData.positionWS = input.positionWS;
+                inputData.normalWS = finalNormalWS;
+                inputData.viewDirectionWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
+                inputData.shadowCoord = TransformWorldToShadowCoord(input.positionWS);
+                inputData.fogCoord = InitializeInputDataFog(float4(input.positionWS, 1.0), input.fogFactor);
+                inputData.bakedGI = SampleSH(finalNormalWS);
+                inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.positionCS);
+
+                SurfaceData surfaceData = (SurfaceData)0;
+                surfaceData.albedo = albedo;
+                surfaceData.metallic = _Metallic;
+                surfaceData.smoothness = _Smoothness;
+                surfaceData.occlusion = 1.0h;
+                surfaceData.emission = _EmissionColor.rgb;
+                surfaceData.alpha = 1.0h;
+
+                half4 color = UniversalFragmentPBR(inputData, surfaceData);
+                color.rgb = MixFog(color.rgb, inputData.fogCoord);
+                return color;
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "ShadowCaster"
+            Tags { "LightMode" = "ShadowCaster" }
+
+            ZWrite On
+            ZTest LEqual
+            ColorMask 0
+
+            HLSLPROGRAM
+            #pragma vertex ShadowPassVertex
+            #pragma fragment ShadowPassFragment
+            #pragma multi_compile_instancing
+
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
+
+            float3 _LightDirection;
+
+            struct Attributes
+            {
+                float4 positionOS : POSITION;
+                float3 normalOS : NORMAL;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            Varyings ShadowPassVertex(Attributes input)
+            {
+                Varyings output;
+                UNITY_SETUP_INSTANCE_ID(input);
+                UNITY_TRANSFER_INSTANCE_ID(input, output);
+
+                float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
+                float3 normalWS = TransformObjectToWorldNormal(input.normalOS);
+                output.positionCS = TransformWorldToHClip(ApplyShadowBias(positionWS, normalWS, _LightDirection));
+                return output;
+            }
+
+            half4 ShadowPassFragment(Varyings input) : SV_Target
+            {
+                return 0;
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "DepthOnly"
+            Tags { "LightMode" = "DepthOnly" }
+
+            ZWrite On
+            ColorMask R
+
+            HLSLPROGRAM
+            #pragma vertex DepthOnlyVertex
+            #pragma fragment DepthOnlyFragment
+            #pragma multi_compile_instancing
+
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+
+            struct Attributes
+            {
+                float4 positionOS : POSITION;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            Varyings DepthOnlyVertex(Attributes input)
+            {
+                Varyings output;
+                UNITY_SETUP_INSTANCE_ID(input);
+                UNITY_TRANSFER_INSTANCE_ID(input, output);
+                output.positionCS = TransformObjectToHClip(input.positionOS.xyz);
+                return output;
+            }
+
+            half4 DepthOnlyFragment(Varyings input) : SV_Target
+            {
+                return 0;
+            }
+            ENDHLSL
+        }
+    }
+}

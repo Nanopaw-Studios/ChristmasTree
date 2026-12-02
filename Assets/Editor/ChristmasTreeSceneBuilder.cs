@@ -234,11 +234,23 @@ namespace ChristmasTree.Editor
             if (AssetDatabase.LoadAssetAtPath<Material>(path) != null)
                 AssetDatabase.DeleteAsset(path);
 
-            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            Shader shader = Shader.Find("Universal Render Pipeline/Custom/TriplanarLit")
+                         ?? Shader.Find("Universal Render Pipeline/Lit");
             Material mat = new Material(shader) { name = matName };
             mat.SetColor("_BaseColor", baseColor);
             mat.SetFloat("_Smoothness", smoothness);
             mat.SetFloat("_Metallic", metallic);
+
+            bool isStaticWorld = matName == "Mat_Snow"
+                              || matName == "Mat_CabinWood"
+                              || matName == "Mat_CabinRoof"
+                              || matName == "Mat_VillageDark"
+                              || matName == "Mat_VillageWindow"
+                              || matName == "Mat_LanternGlow";
+            if (mat.HasProperty("_ObjectSpace"))
+                mat.SetFloat("_ObjectSpace", isStaticWorld ? 0f : 1f);
+            if (mat.HasProperty("_TriplanarScale"))
+                mat.SetFloat("_TriplanarScale", isStaticWorld ? 0.25f : 0.75f);
 
             if (emission.HasValue)
             {

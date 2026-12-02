@@ -9,6 +9,7 @@ namespace ChristmasTree
     {
         [SerializeField] private Camera playerCamera;
         [SerializeField] private Transform holdPoint;
+        [SerializeField] private Transform holdOrigin;
         [SerializeField] private ElfPlayerController playerController;
         [SerializeField] private TreeStateTracker treeState;
         [SerializeField] private Material ghostMaterial;
@@ -25,9 +26,37 @@ namespace ChristmasTree
         private GameObject _ghostPreviewObj;
         private readonly List<AttachSocket> _highlightedSockets = new List<AttachSocket>();
 
+        private ActiveRagdollController _activeRagdoll;
+        private Vector3 _aimIkPoint;
+        private float _aimIkWeight;
+        private bool _hasFreeAttach;
+        private Transform _freeAttachParent;
+        private Vector3 _freeAttachPos;
+        private Quaternion _freeAttachRot;
+
         public string CurrentPrompt { get; private set; }
         public bool HasInteractTarget { get; private set; }
-        public bool IsSnapping => _heldItem != null && _targetedSocket != null;
+        public bool IsSnapping => _heldItem != null && (_targetedSocket != null || _hasFreeAttach);
+        public float DesiredIkWeight
+        {
+            get
+            {
+                if (_heldItem != null || _activeLever != null)
+                    return 1.0f;
+                return _aimIkWeight;
+            }
+        }
+        public Vector3 IkTargetWorldPosition
+        {
+            get
+            {
+                if (_heldItem != null)
+                    return _heldItem.transform.position;
+                if (_activeLever != null)
+                    return _activeLever.HandleWorldPosition;
+                return _aimIkPoint;
+            }
+        }
         public float HoldProgress
         {
             get
@@ -40,9 +69,8 @@ namespace ChristmasTree
             }
         }
         public GrabbableItem HeldItem => _heldItem;
-        public Vector3 HoldWorldPosition => holdPoint != null
-            ? holdPoint.TransformPoint(_heldItem != null ? _heldItem.HoldOffset : new Vector3(0f, -0.2f, 0.85f))
-            : transform.position + transform.forward * 0.85f + Vector3.up * 0.9f;
+        private Transform CarryOrigin => holdOrigin != null ? holdOrigin : (holdPoint != null ? holdPoint : transform);
+        public Vector3 HoldWorldPosition => CarryOrigin.TransformPoint(_heldItem != null ? _heldItem.HoldOffset : new Vector3(0f, -0.2f, 0.85f));
 
         public void Configure(
             Camera cam,
@@ -58,6 +86,13 @@ namespace ChristmasTree
             treeState = tracker;
             ghostMaterial = ghostMat;
             attachSparkleFx = sparkleFx;
+        }
+
+        private void Awake()
+        {
+            _activeRagdoll = GetComponent<ActiveRagdollController>();
+            if (holdOrigin == null && playerCamera != null)
+                holdOrigin = playerCamera.transform.parent != null ? playerCamera.transform.parent : playerCamera.transform;
         }
 
         public void DropHeldIfAny()
@@ -99,10 +134,9 @@ namespace ChristmasTree
 
             if (_heldItem != null)
             {
-                UpdateHeldCarry();
                 UpdateSocketDiscovery();
 
-                CurrentPrompt = _targetedSocket != null
+                CurrentPrompt = (_targetedSocket != null || _hasFreeAttach)
                     ? $"Release [LMB / E] Attach {_heldItem.DisplayName}"
                     : $"Holding {_heldItem.DisplayName} — [LMB / E] Drop | [RMB] Throw";
                 HasInteractTarget = true;
@@ -111,13 +145,25 @@ namespace ChristmasTree
                     ThrowHeldItem();
                 else if (primaryDown && Time.time - _grabbedAtTime > 0.12f)
                     ReleaseOrAttachHeldItem();
-                else if (primaryUp && (_targetedSocket != null || Time.time - _grabbedAtTime > 0.45f))
+                else if (primaryUp && (_targetedSocket != null || _hasFreeAttach || Time.time - _grabbedAtTime > 0.45f))
                     ReleaseOrAttachHeldItem();
             }
             else
             {
                 UpdateLookingAtTarget(primaryDown, primaryHeld, primaryUp);
             }
+        }
+
+        private void FixedUpdate()
+        {
+            if (_heldItem == null)
+                return;
+
+            Transform origin = CarryOrigin;
+            Vector3 targetWorld = origin.TransformPoint(_heldItem.HoldOffset);
+            targetWorld.y = Mathf.Max(targetWorld.y, 0.35f);
+            Quaternion targetRot = origin.rotation * Quaternion.Euler(_heldItem.HoldEulerOffset);
+            _heldItem.DrivePhysicalHold(targetWorld, targetRot);
         }
 
         private void UpdateLookingAtTarget(bool primaryDown, bool primaryHeld, bool primaryUp)
@@ -161,6 +207,7 @@ namespace ChristmasTree
 
             CurrentPrompt = string.Empty;
             HasInteractTarget = false;
+            _aimIkWeight = 0f;
 
             if (!FindTarget(out RaycastHit hit))
                 return;
@@ -170,6 +217,11 @@ namespace ChristmasTree
             {
                 CurrentPrompt = lever.PromptText;
                 HasInteractTarget = !lever.IsCompleted;
+                if (!lever.IsCompleted)
+                {
+                    _aimIkWeight = 0.55f;
+                    _aimIkPoint = lever.HandleWorldPosition;
+                }
                 if (primaryDown && !lever.IsCompleted)
                     _activeLever = lever;
                 return;
@@ -203,6 +255,8 @@ namespace ChristmasTree
             {
                 CurrentPrompt = $"Grab from {crate.CrateLabel} [LMB / E]";
                 HasInteractTarget = true;
+                _aimIkWeight = 0.45f;
+                _aimIkPoint = hit.point;
                 if (primaryDown)
                 {
                     GrabbableItem spawned = crate.SpawnForGrab();
@@ -219,6 +273,8 @@ namespace ChristmasTree
                     ? $"Detach {item.DisplayName} [LMB / E]"
                     : $"Pick up {item.DisplayName} [LMB / E]";
                 HasInteractTarget = true;
+                _aimIkWeight = 0.55f;
+                _aimIkPoint = hit.point;
                 if (primaryDown)
                 {
                     if (item.State == GrabbableItem.ItemState.Attached && ChristmasAudio.Instance != null)
@@ -282,29 +338,19 @@ namespace ChristmasTree
         {
             _heldItem = item;
             _grabbedAtTime = Time.time;
-            _heldItem.BeginHold(holdPoint);
+            Collider[] playerCols = _activeRagdoll != null ? _activeRagdoll.RagdollColliders : null;
+            _heldItem.BeginHold(holdPoint, playerCols);
             if (playerController != null)
                 playerController.SetCarrying(true);
             BuildGhostPreviewForHeld();
-        }
-
-        private void UpdateHeldCarry()
-        {
-            if (_heldItem == null || playerCamera == null || holdPoint == null)
-                return;
-
-            Vector3 targetWorld = holdPoint.TransformPoint(_heldItem.HoldOffset);
-            targetWorld.y = Mathf.Max(targetWorld.y, 0.35f);
-            Quaternion targetRot = holdPoint.rotation * Quaternion.Euler(_heldItem.HoldEulerOffset);
-
-            _heldItem.transform.position = Vector3.Lerp(_heldItem.transform.position, targetWorld, Time.deltaTime * 18f);
-            _heldItem.transform.rotation = Quaternion.Slerp(_heldItem.transform.rotation, targetRot, Time.deltaTime * 18f);
         }
 
         private void UpdateSocketDiscovery()
         {
             ClearHighlightsOnly();
             _targetedSocket = null;
+            _hasFreeAttach = false;
+            _freeAttachParent = null;
 
             if (_heldItem == null || _heldItem.SocketType == SocketType.None || treeState == null || playerCamera == null)
             {
@@ -366,11 +412,73 @@ namespace ChristmasTree
                         _targetedSocket.AttachPoint.position,
                         _targetedSocket.AttachPoint.rotation);
                 }
+                return;
+            }
+
+            if (treeState.IsTrunkUpright && TryFindFreeTreeSurface(camPos, camFwd, out _freeAttachParent, out _freeAttachPos, out _freeAttachRot))
+            {
+                _hasFreeAttach = true;
+                if (_ghostPreviewObj != null)
+                {
+                    _ghostPreviewObj.SetActive(true);
+                    _ghostPreviewObj.transform.SetPositionAndRotation(_freeAttachPos, _freeAttachRot);
+                }
             }
             else if (_ghostPreviewObj != null)
             {
                 _ghostPreviewObj.SetActive(false);
             }
+        }
+
+        private bool TryFindFreeTreeSurface(Vector3 camPos, Vector3 camFwd, out Transform parentTf, out Vector3 pos, out Quaternion rot)
+        {
+            parentTf = null;
+            pos = Vector3.zero;
+            rot = Quaternion.identity;
+
+            Ray ray = new Ray(camPos, camFwd);
+            RaycastHit[] hits = Physics.RaycastAll(ray, reachDistance + 6f, ~(1 << 2), QueryTriggerInteraction.Collide);
+            float bestDist = float.MaxValue;
+            RaycastHit bestHit = default;
+            bool found = false;
+
+            for (int i = 0; i < hits.Length; i++)
+            {
+                Collider c = hits[i].collider;
+                if (c == null || IsPlayerCollider(c) || c.transform.IsChildOf(_heldItem.transform))
+                    continue;
+                if (!c.transform.IsChildOf(treeState.transform))
+                    continue;
+                if (hits[i].distance < bestDist)
+                {
+                    bestDist = hits[i].distance;
+                    bestHit = hits[i];
+                    found = true;
+                }
+            }
+
+            if (!found)
+                return false;
+
+            parentTf = bestHit.collider.transform;
+            Vector3 normal = bestHit.normal.sqrMagnitude > 0.001f ? bestHit.normal.normalized : Vector3.up;
+
+            switch (_heldItem.Category)
+            {
+                case ItemCategory.Branch:
+                    pos = bestHit.point;
+                    rot = Quaternion.LookRotation(normal, Vector3.up) * Quaternion.Euler(10f, 0f, 0f);
+                    break;
+                case ItemCategory.FairyLights:
+                    pos = bestHit.point + normal * 0.15f;
+                    rot = Quaternion.LookRotation(normal, Vector3.up);
+                    break;
+                default:
+                    pos = bestHit.point;
+                    rot = Quaternion.identity;
+                    break;
+            }
+            return true;
         }
 
         private void ReleaseOrAttachHeldItem()
@@ -380,6 +488,10 @@ namespace ChristmasTree
 
             GrabbableItem item = _heldItem;
             AttachSocket target = _targetedSocket;
+            bool freeAttach = _hasFreeAttach;
+            Transform freeParent = _freeAttachParent;
+            Vector3 freePos = _freeAttachPos;
+            Quaternion freeRot = _freeAttachRot;
 
             _heldItem = null;
             if (playerController != null)
@@ -392,6 +504,17 @@ namespace ChristmasTree
                 if (attachSparkleFx != null)
                 {
                     attachSparkleFx.transform.position = target.AttachPoint.position;
+                    attachSparkleFx.Play();
+                }
+                if (ChristmasAudio.Instance != null)
+                    ChristmasAudio.Instance.PlayAttach(item.Category);
+            }
+            else if (freeAttach && freeParent != null)
+            {
+                item.AttachFreeToSurface(freeParent, freePos, freeRot);
+                if (attachSparkleFx != null)
+                {
+                    attachSparkleFx.transform.position = freePos;
                     attachSparkleFx.Play();
                 }
                 if (ChristmasAudio.Instance != null)

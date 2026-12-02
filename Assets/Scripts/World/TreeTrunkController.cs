@@ -3,13 +3,12 @@ using UnityEngine;
 
 namespace ChristmasTree
 {
-    public class TreeTrunkController : MonoBehaviour, IHoldInteractable
+    public class TreeTrunkController : MonoBehaviour
     {
         [SerializeField] private Transform trunkPivot;
         [SerializeField] private GameObject standClamps;
         [SerializeField] private ParticleSystem snowPuffFx;
         [SerializeField] private TreeStateTracker stateTracker;
-        [SerializeField] private float holdDuration = 1.8f;
         [SerializeField] private Vector3 fallenEuler = new Vector3(90f, 0f, 0f);
 
         private bool _isUpright;
@@ -17,9 +16,6 @@ namespace ChristmasTree
         private float _lastCreakProgress;
         private Coroutine _settleCoroutine;
 
-        public string PromptText => _isUpright ? string.Empty : "Hold [LMB / E] Stand Log Upright";
-        public bool CanInteract => !_isUpright && !_isSettling;
-        public float HoldDuration => holdDuration;
         public bool IsUpright => _isUpright;
 
         public void Configure(Transform pivot, GameObject clamps, ParticleSystem puff, TreeStateTracker tracker)
@@ -38,11 +34,6 @@ namespace ChristmasTree
                 standClamps.SetActive(false);
         }
 
-        public void OnHoldProgress(float progress)
-        {
-            SetLeverProgress(progress);
-        }
-
         public void SetLeverProgress(float progress)
         {
             if (_isUpright || trunkPivot == null)
@@ -59,18 +50,7 @@ namespace ChristmasTree
             }
         }
 
-        public void OnHoldCancelled()
-        {
-            if (_isUpright || trunkPivot == null)
-                return;
-
-            _lastCreakProgress = 0f;
-            if (_settleCoroutine != null)
-                StopCoroutine(_settleCoroutine);
-            _settleCoroutine = StartCoroutine(EaseBackDown());
-        }
-
-        public void OnHoldCompleted()
+        public void CompleteStandUp()
         {
             if (_isUpright)
                 return;

@@ -102,7 +102,7 @@ MonoBehaviour:
   holdOffset: {x: 0.28, y: -0.32, z: 0.92}
   holdEulerOffset: {x: 0, y: 18, z: 0}
   throwForce: 7.5
-  heldScaleMultiplier: 0.55
+  heldScaleMultiplier: 1
   enablePendulumSway: 0
   wobbleDegrees: 10
   visualRoot: {fileID: 1863745695448992427}

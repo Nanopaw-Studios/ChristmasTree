@@ -152,8 +152,8 @@ namespace ChristmasTree.Editor
             {
                 Snow = CreateLitMat("Mat_Snow", new Color(0.88f, 0.93f, 0.98f), 0.18f, 0f),
                 Bark = CreateLitMat("Mat_Bark", new Color(0.32f, 0.21f, 0.13f), 0.15f, 0f),
-                PineDark = CreateLitMat("Mat_PineDark", new Color(0.11f, 0.34f, 0.18f), 0.25f, 0f),
-                PineSnowTip = CreateLitMat("Mat_PineSnowTip", new Color(0.68f, 0.80f, 0.78f), 0.22f, 0f),
+                PineDark = CreateFoliageMat("Mat_PineDark", new Color(0.11f, 0.34f, 0.18f), 0.22f, new Color(0.45f, 0.88f, 0.28f)),
+                PineSnowTip = CreateFoliageMat("Mat_PineSnowTip", new Color(0.68f, 0.80f, 0.78f), 0.22f, new Color(0.55f, 0.90f, 0.68f)),
                 WoodCrate = CreateLitMat("Mat_WoodCrate", new Color(0.55f, 0.36f, 0.20f), 0.20f, 0f),
                 SnowCap = CreateLitMat("Mat_SnowCap", new Color(0.92f, 0.96f, 1.0f), 0.25f, 0f),
                 StandRed = CreateLitMat("Mat_StandRed", new Color(0.75f, 0.14f, 0.14f), 0.45f, 0.2f),
@@ -259,6 +259,23 @@ namespace ChristmasTree.Editor
                 mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
             }
 
+            AssetDatabase.CreateAsset(mat, path);
+            return AssetDatabase.LoadAssetAtPath<Material>(path);
+        }
+
+        private static Material CreateFoliageMat(string matName, Color baseColor, float smoothness, Color sssColor)
+        {
+            string path = $"{MatFolder}/{matName}.mat";
+            if (AssetDatabase.LoadAssetAtPath<Material>(path) != null)
+                AssetDatabase.DeleteAsset(path);
+
+            Shader shader = Shader.Find("Universal Render Pipeline/Custom/FoliageSSS")
+                         ?? Shader.Find("Universal Render Pipeline/Lit");
+            Material mat = new Material(shader) { name = matName };
+            mat.SetColor("_BaseColor", baseColor);
+            mat.SetFloat("_Smoothness", smoothness);
+            if (mat.HasProperty("_SSSColor"))
+                mat.SetColor("_SSSColor", sssColor);
             AssetDatabase.CreateAsset(mat, path);
             return AssetDatabase.LoadAssetAtPath<Material>(path);
         }

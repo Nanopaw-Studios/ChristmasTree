@@ -130,7 +130,8 @@ namespace ChristmasTree
             bool isCarrying,
             bool jumped,
             Vector3 aimWorldPoint,
-            Vector3 holdWorldPoint)
+            float targetIkWeight,
+            Vector3 ikTargetWorldPos)
         {
             if (cloneAnimator != null)
             {
@@ -144,18 +145,17 @@ namespace ChristmasTree
             if (headAimTarget != null)
                 headAimTarget.position = aimWorldPoint;
 
-            float targetWeight = isCarrying ? 1f : 0f;
-            _currentIkWeight = Mathf.MoveTowards(_currentIkWeight, targetWeight, Time.deltaTime * 8f);
+            _currentIkWeight = Mathf.MoveTowards(_currentIkWeight, Mathf.Clamp01(targetIkWeight), Time.deltaTime * 10f);
             if (handIkRig != null)
                 handIkRig.weight = _currentIkWeight;
 
-            if (isCarrying)
+            if (targetIkWeight > 0.01f)
             {
                 Vector3 right = cloneRoot != null ? cloneRoot.right * 0.22f : Vector3.right * 0.22f;
                 if (leftHandIkTarget != null)
-                    leftHandIkTarget.position = holdWorldPoint - right;
+                    leftHandIkTarget.position = ikTargetWorldPos - right;
                 if (rightHandIkTarget != null)
-                    rightHandIkTarget.position = holdWorldPoint + right;
+                    rightHandIkTarget.position = ikTargetWorldPos + right;
             }
         }
 

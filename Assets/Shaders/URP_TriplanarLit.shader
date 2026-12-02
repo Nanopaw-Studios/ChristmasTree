@@ -11,9 +11,10 @@ Shader "Universal Render Pipeline/Custom/TriplanarLit"
         [Normal] _TopBumpMap ("Top Normal Map", 2D) = "bump" {}
         _TopBumpScale ("Top Normal Strength", Float) = 1.0
         _TopBlend ("Top Blend Strength", Range(0, 1)) = 0.0
-        _TopThreshold ("Top Slope Threshold", Range(-1, 1)) = 0.3
-        _TopSoftness ("Top Blend Softness", Range(0.01, 1.0)) = 0.45
-        _TopNoiseStrength ("Top Edge Noise", Range(0, 1)) = 0.35
+        _TopThreshold ("Top Slope Threshold", Range(-1, 1)) = 0.25
+        _TopSoftness ("Top Blend Softness", Range(0.01, 1.0)) = 0.65
+        _TopSmoothFactor ("Flat-Shade Smooth Blend", Range(0, 1)) = 0.85
+        _TopNoiseStrength ("Top Edge Noise", Range(0, 1)) = 0.45
         _TopNoiseScale ("Top Edge Noise Scale", Float) = 1.5
         _TriplanarScale ("Triplanar Scale", Float) = 0.5
         _TriplanarSharpness ("Blend Sharpness", Range(1, 16)) = 4.0
@@ -72,6 +73,7 @@ Shader "Universal Render Pipeline/Custom/TriplanarLit"
                 half _TopBlend;
                 half _TopThreshold;
                 half _TopSoftness;
+                half _TopSmoothFactor;
                 half _TopNoiseStrength;
                 float _TopNoiseScale;
                 float _TriplanarScale;
@@ -207,8 +209,10 @@ Shader "Universal Render Pipeline/Custom/TriplanarLit"
                 {
                     half3 topTex = SampleTriplanar(TEXTURE2D_ARGS(_TopMap, sampler_TopMap), samplePos, weights);
                     float3 topNorm = SampleTriplanarNormal(TEXTURE2D_ARGS(_TopBumpMap, sampler_TopBumpMap), samplePos, sampleNorm, weights, _TopBumpScale);
+                    float3 smoothWorldDir = normalize(TransformObjectToWorldDir(normalize(input.positionOS + 0.0001)));
+                    half topDot = lerp((half)baseNormalWS.y, (half)smoothWorldDir.y, _TopSmoothFactor);
                     half noise = (half)((Fbm3D(samplePos * _TopNoiseScale) - 0.5) * _TopNoiseStrength);
-                    half upMask = smoothstep(_TopThreshold - _TopSoftness, _TopThreshold + _TopSoftness, (half)baseNormalWS.y + noise) * _TopBlend;
+                    half upMask = smoothstep(_TopThreshold - _TopSoftness, _TopThreshold + _TopSoftness, topDot + noise) * _TopBlend;
                     albedo = lerp(albedo, topTex * _TopColor.rgb, upMask);
                     blendedNorm = normalize(lerp(blendedNorm, topNorm, upMask));
                 }

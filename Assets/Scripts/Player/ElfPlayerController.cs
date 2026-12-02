@@ -132,7 +132,7 @@ namespace ChristmasTree
                     Vector3 aim = cameraPivot != null
                         ? cameraPivot.position + cameraPivot.forward * 8f
                         : transform.position + transform.forward * 8f;
-                    activeRagdoll.UpdateLocomotion(0f, _isGrounded, false, false, aim, aim);
+                    activeRagdoll.UpdateLocomotion(0f, _isGrounded, false, false, aim, 0f, aim);
                 }
                 return;
             }
@@ -336,8 +336,9 @@ namespace ChristmasTree
             Vector3 aim = cameraPivot != null
                 ? cameraPivot.position + cameraPivot.forward * 10f
                 : activeRagdoll.RagdollHips.position + Vector3.forward * 10f;
-            Vector3 hold = playerGrabber != null ? playerGrabber.HoldWorldPosition : aim;
-            activeRagdoll.UpdateLocomotion(normSpeed, _isGrounded, _isCarrying, _jumpedThisFrame, aim, hold);
+            float ikWeight = playerGrabber != null ? playerGrabber.DesiredIkWeight : 0f;
+            Vector3 ikTarget = playerGrabber != null ? playerGrabber.IkTargetWorldPosition : aim;
+            activeRagdoll.UpdateLocomotion(normSpeed, _isGrounded, _isCarrying, _jumpedThisFrame, aim, ikWeight, ikTarget);
             _jumpedThisFrame = false;
         }
 

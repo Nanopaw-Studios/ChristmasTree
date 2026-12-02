@@ -18,6 +18,7 @@ namespace ChristmasTree
 
         public float Progress { get; private set; }
         public bool IsCompleted { get; private set; }
+        public Vector3 HandleWorldPosition => transform.TransformPoint(handleLocalOffset);
 
         public string PromptText => IsCompleted
             ? "Log is Standing Upright"
@@ -86,7 +87,7 @@ namespace ChristmasTree
                 if (Progress >= completionThreshold)
                 {
                     IsCompleted = true;
-                    trunkController.OnHoldCompleted();
+                    trunkController.CompleteStandUp();
                     if (leverRb != null)
                         leverRb.angularVelocity = Vector3.zero;
                     hingeJoint.useSpring = true;

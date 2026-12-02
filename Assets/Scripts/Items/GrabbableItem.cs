@@ -31,6 +31,9 @@ namespace ChristmasTree
         private TreeStateTracker _tracker;
         private PresentSettler _presentSettler;
         private bool[] _initialTriggerStates;
+        private Collider[] _ignoredPlayerColliders;
+        private float _baseLinearDamping;
+        private float _baseAngularDamping;
 
         private float _wobbleTimer;
         private float _swayKick;
@@ -79,6 +82,11 @@ namespace ChristmasTree
         {
             if (rb == null)
                 rb = GetComponent<Rigidbody>();
+            if (rb != null)
+            {
+                _baseLinearDamping = rb.linearDamping;
+                _baseAngularDamping = rb.angularDamping;
+            }
             if (colliders == null || colliders.Length == 0)
                 colliders = GetComponentsInChildren<Collider>(true);
             _initialTriggerStates = new bool[colliders.Length];
@@ -114,12 +122,22 @@ namespace ChristmasTree
                 _swayKick = Mathf.Max(_swayKick, intensity);
         }
 
-        public void BeginHold(Transform holder)
+        public void BeginHold(Transform holder, Collider[] playerColliders = null)
         {
-            if (State == ItemState.Attached && _currentSocket != null)
+            if (State == ItemState.Attached)
             {
-                _currentSocket.Detach();
-                _currentSocket = null;
+                if (_currentSocket != null)
+                {
+                    _currentSocket.Detach();
+                    _currentSocket = null;
+                }
+                else
+                {
+                    if (_tracker == null)
+                        _tracker = FindAnyObjectByType<TreeStateTracker>();
+                    if (_tracker != null)
+                        _tracker.UnregisterFreeAttachment(this);
+                }
             }
 
             PopAttachedChildren();
@@ -129,22 +147,49 @@ namespace ChristmasTree
                 _presentSettler.ResetSettle();
 
             SetGlowState(false);
+            RestoreCollidersTrigger();
 
             State = ItemState.Held;
-            transform.SetParent(holder, true);
-            transform.localScale = Vector3.one * heldScaleMultiplier;
+            transform.SetParent(null, true);
+            transform.localScale = Vector3.one;
 
-            rb.isKinematic = true;
-            SetCollidersTrigger(true);
+            SetIgnorePlayerCollisions(playerColliders, true);
+
+            rb.isKinematic = false;
+            rb.useGravity = false;
+            rb.linearDamping = 6f;
+            rb.angularDamping = 6f;
+            rb.interpolation = RigidbodyInterpolation.Interpolate;
+            rb.WakeUp();
 
             if (visualRoot != null)
                 visualRoot.localRotation = _visualBaseLocalRot;
+        }
+
+        public void DrivePhysicalHold(Vector3 targetWorldPos, Quaternion targetWorldRot)
+        {
+            if (State != ItemState.Held || rb == null)
+                return;
+
+            Vector3 delta = targetWorldPos - rb.position;
+            rb.linearVelocity = Vector3.ClampMagnitude(delta * 18f, 22f);
+
+            Quaternion rotDelta = targetWorldRot * Quaternion.Inverse(rb.rotation);
+            rotDelta.ToAngleAxis(out float angle, out Vector3 axis);
+            if (angle > 180f)
+                angle -= 360f;
+            if (Mathf.Abs(angle) > 0.4f && axis.sqrMagnitude > 0.0001f)
+                rb.angularVelocity = Vector3.ClampMagnitude(axis.normalized * (angle * Mathf.Deg2Rad * 14f), 20f);
+            else
+                rb.angularVelocity *= 0.3f;
         }
 
         public void AttachTo(AttachSocket socket)
         {
             if (socket == null)
                 return;
+
+            SetIgnorePlayerCollisions(_ignoredPlayerColliders, false);
 
             State = ItemState.Attached;
             _currentSocket = socket;
@@ -155,6 +200,9 @@ namespace ChristmasTree
             transform.localScale = Vector3.one;
 
             rb.isKinematic = true;
+            rb.useGravity = true;
+            rb.linearDamping = _baseLinearDamping;
+            rb.angularDamping = _baseAngularDamping;
             SetCollidersTrigger(true);
 
             socket.Attach(this);
@@ -170,12 +218,53 @@ namespace ChristmasTree
                 SetGlowState(true);
         }
 
+        public void AttachFreeToSurface(Transform surfaceParent, Vector3 worldPos, Quaternion worldRot)
+        {
+            SetIgnorePlayerCollisions(_ignoredPlayerColliders, false);
+
+            State = ItemState.Attached;
+            _currentSocket = null;
+
+            transform.SetParent(surfaceParent, true);
+            transform.position = worldPos;
+            transform.rotation = worldRot;
+            transform.localScale = Vector3.one;
+
+            rb.isKinematic = true;
+            rb.useGravity = true;
+            rb.linearDamping = _baseLinearDamping;
+            rb.angularDamping = _baseAngularDamping;
+            SetCollidersTrigger(true);
+
+            SetChildSocketsAvailable(true);
+
+            _wobbleTimer = 0.65f;
+            _swayKick = 0.85f;
+
+            if (_tracker == null)
+                _tracker = FindAnyObjectByType<TreeStateTracker>();
+
+            if (_tracker != null)
+            {
+                _tracker.RegisterFreeAttachment(this);
+                if (_tracker.IsFinaleActive || _tracker.HasFinaleCompleted)
+                    SetGlowState(true);
+            }
+        }
+
         public void ReleaseLoose(Vector3 velocity, Vector3 angularVelocity)
         {
             if (_currentSocket != null)
             {
                 _currentSocket.Detach();
                 _currentSocket = null;
+            }
+            else if (State == ItemState.Attached)
+            {
+                if (_tracker == null)
+                    _tracker = FindAnyObjectByType<TreeStateTracker>();
+                if (_tracker != null)
+                    _tracker.UnregisterFreeAttachment(this);
             }
 
             State = ItemState.Loose;
@@ -185,9 +274,13 @@ namespace ChristmasTree
             if (_presentSettler != null)
                 _presentSettler.ResetSettle();
 
+            SetIgnorePlayerCollisions(_ignoredPlayerColliders, false);
             SetGlowState(false);
             RestoreCollidersTrigger();
             rb.isKinematic = false;
+            rb.useGravity = true;
+            rb.linearDamping = _baseLinearDamping;
+            rb.angularDamping = _baseAngularDamping;
             rb.WakeUp();
             rb.linearVelocity = velocity;
             rb.angularVelocity = angularVelocity;
@@ -227,6 +320,30 @@ namespace ChristmasTree
                 if (childSockets[i] != null)
                     childSockets[i].SetAvailable(available);
             }
+        }
+
+        private void SetIgnorePlayerCollisions(Collider[] playerCols, bool ignore)
+        {
+            if (ignore)
+                _ignoredPlayerColliders = playerCols;
+
+            Collider[] targetCols = ignore ? playerCols : _ignoredPlayerColliders;
+            if (targetCols == null || colliders == null)
+                return;
+
+            for (int i = 0; i < colliders.Length; i++)
+            {
+                if (colliders[i] == null)
+                    continue;
+                for (int j = 0; j < targetCols.Length; j++)
+                {
+                    if (targetCols[j] != null)
+                        Physics.IgnoreCollision(colliders[i], targetCols[j], ignore);
+                }
+            }
+
+            if (!ignore)
+                _ignoredPlayerColliders = null;
         }
 
         private void SetCollidersTrigger(bool isTrigger)

@@ -10,6 +10,7 @@ namespace ChristmasTree
 
         private readonly Dictionary<string, AttachSocket> _sockets = new Dictionary<string, AttachSocket>();
         private readonly List<AttachSocket> _socketList = new List<AttachSocket>();
+        private readonly HashSet<GrabbableItem> _freeAttachedItems = new HashSet<GrabbableItem>();
 
         public bool IsTrunkUpright { get; private set; }
         public bool IsStarPlaced { get; private set; }
@@ -67,6 +68,26 @@ namespace ChristmasTree
         {
             RecalculateCounts();
             OnStateChanged?.Invoke();
+        }
+
+        public void RegisterFreeAttachment(GrabbableItem item)
+        {
+            if (item != null && _freeAttachedItems.Add(item))
+            {
+                RecalculateCounts();
+                OnStateChanged?.Invoke();
+                NotifyTreeBumped(0.45f);
+            }
+        }
+
+        public void UnregisterFreeAttachment(GrabbableItem item)
+        {
+            if (item != null && _freeAttachedItems.Remove(item))
+            {
+                RecalculateCounts();
+                OnStateChanged?.Invoke();
+                NotifyTreeBumped(0.35f);
+            }
         }
 
         public void NotifyTreeBumped(float intensity)
@@ -163,6 +184,27 @@ namespace ChristmasTree
                         break;
                     case SocketType.StarTopper:
                         if (!s.IsEmpty) starPlaced = true;
+                        break;
+                }
+            }
+
+            foreach (var item in _freeAttachedItems)
+            {
+                if (item == null)
+                    continue;
+                switch (item.Category)
+                {
+                    case ItemCategory.Branch:
+                        filledBranches++;
+                        break;
+                    case ItemCategory.Bauble:
+                        baubles++;
+                        break;
+                    case ItemCategory.FairyLights:
+                        lights++;
+                        break;
+                    case ItemCategory.Star:
+                        starPlaced = true;
                         break;
                 }
             }

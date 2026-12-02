@@ -1,0 +1,177 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace ChristmasTree
+{
+    public class TreeStateTracker : MonoBehaviour
+    {
+        [SerializeField] private float presentCheckRadius = 5.5f;
+
+        private readonly Dictionary<string, AttachSocket> _sockets = new Dictionary<string, AttachSocket>();
+        private readonly List<AttachSocket> _socketList = new List<AttachSocket>();
+
+        public bool IsTrunkUpright { get; private set; }
+        public bool IsStarPlaced { get; private set; }
+        public bool IsFinaleActive { get; private set; }
+        public bool HasFinaleCompleted { get; private set; }
+
+        public int TotalBranchSockets { get; private set; }
+        public int FilledBranchSockets { get; private set; }
+        public int FilledBaubles { get; private set; }
+        public int FilledFairyLights { get; private set; }
+
+        public event Action OnStateChanged;
+        public event Action<float> OnTreeBumped;
+
+        public void RegisterSocket(AttachSocket socket)
+        {
+            if (socket == null || string.IsNullOrEmpty(socket.SocketId))
+                return;
+
+            if (_sockets.ContainsKey(socket.SocketId))
+                return;
+
+            _sockets.Add(socket.SocketId, socket);
+            _socketList.Add(socket);
+            RecalculateCounts();
+        }
+
+        public void UnregisterSocket(AttachSocket socket)
+        {
+            if (socket == null || string.IsNullOrEmpty(socket.SocketId))
+                return;
+
+            if (_sockets.Remove(socket.SocketId))
+            {
+                _socketList.Remove(socket);
+                RecalculateCounts();
+            }
+        }
+
+        public IReadOnlyList<AttachSocket> GetAllSockets() => _socketList;
+
+        public void NotifyTrunkRaised()
+        {
+            IsTrunkUpright = true;
+            for (int i = 0; i < _socketList.Count; i++)
+            {
+                if (_socketList[i].IsTrunkSocket)
+                    _socketList[i].SetAvailable(true);
+            }
+            RecalculateCounts();
+            OnStateChanged?.Invoke();
+        }
+
+        public void NotifySocketChanged()
+        {
+            RecalculateCounts();
+            OnStateChanged?.Invoke();
+        }
+
+        public void NotifyTreeBumped(float intensity)
+        {
+            OnTreeBumped?.Invoke(Mathf.Clamp01(intensity));
+        }
+
+        public void SetFinaleState(bool active, bool completed)
+        {
+            IsFinaleActive = active;
+            HasFinaleCompleted = completed;
+            OnStateChanged?.Invoke();
+        }
+
+        public int CountPresentsNearTree()
+        {
+            int count = 0;
+            var settlers = FindObjectsByType<PresentSettler>();
+            Vector3 center = transform.position;
+            float rSq = presentCheckRadius * presentCheckRadius;
+            for (int i = 0; i < settlers.Length; i++)
+            {
+                var item = settlers[i].GetComponent<GrabbableItem>();
+                if (item != null && item.State == GrabbableItem.ItemState.Loose)
+                {
+                    Vector3 delta = settlers[i].transform.position - center;
+                    delta.y = 0f;
+                    if (delta.sqrMagnitude <= rSq)
+                        count++;
+                }
+            }
+            return count;
+        }
+
+        public List<GlowableVisual> GetTreeGlowablesSortedByHeight()
+        {
+            var result = new List<GlowableVisual>();
+            var all = FindObjectsByType<GlowableVisual>();
+            for (int i = 0; i < all.Length; i++)
+            {
+                var g = all[i];
+                if (!g.IsTreeElement || g.IsStar)
+                    continue;
+
+                var item = g.GetComponentInParent<GrabbableItem>();
+                if (item != null && item.State != GrabbableItem.ItemState.Attached)
+                    continue;
+
+                result.Add(g);
+            }
+            result.Sort((a, b) => a.transform.position.y.CompareTo(b.transform.position.y));
+            return result;
+        }
+
+        public GlowableVisual GetStarGlowable()
+        {
+            var all = FindObjectsByType<GlowableVisual>();
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (!all[i].IsStar)
+                    continue;
+
+                var item = all[i].GetComponentInParent<GrabbableItem>();
+                if (item != null && item.State == GrabbableItem.ItemState.Attached)
+                    return all[i];
+            }
+            return null;
+        }
+
+        private void RecalculateCounts()
+        {
+            int totalBranches = 0;
+            int filledBranches = 0;
+            int baubles = 0;
+            int lights = 0;
+            bool starPlaced = false;
+
+            for (int i = 0; i < _socketList.Count; i++)
+            {
+                AttachSocket s = _socketList[i];
+                switch (s.SocketType)
+                {
+                    case SocketType.BranchLarge:
+                    case SocketType.BranchMedium:
+                    case SocketType.BranchSmall:
+                        totalBranches++;
+                        if (!s.IsEmpty) filledBranches++;
+                        break;
+                    case SocketType.Bauble:
+                        if (!s.IsEmpty) baubles++;
+                        break;
+                    case SocketType.FairyLights:
+                        if (!s.IsEmpty) lights++;
+                        break;
+                    case SocketType.StarTopper:
+                        if (!s.IsEmpty) starPlaced = true;
+                        break;
+                }
+            }
+
+            TotalBranchSockets = totalBranches;
+            FilledBranchSockets = filledBranches;
+            FilledBaubles = baubles;
+            FilledFairyLights = lights;
+            IsStarPlaced = starPlaced;
+        }
+    }
+}

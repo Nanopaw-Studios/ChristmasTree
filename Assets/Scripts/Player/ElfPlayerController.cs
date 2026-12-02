@@ -1,0 +1,379 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace ChristmasTree
+{
+    public class ElfPlayerController : MonoBehaviour
+    {
+        [SerializeField] private Transform cameraPivot;
+        [SerializeField] private Transform cameraTransform;
+        [SerializeField] private Transform leftHand;
+        [SerializeField] private Transform rightHand;
+        [SerializeField] private ActiveRagdollController activeRagdoll;
+        [SerializeField] private PlayerGrabber playerGrabber;
+        [SerializeField] private float walkSpeed = 7.2f;
+        [SerializeField] private float sprintSpeed = 11.0f;
+        [SerializeField] private float jumpHeight = 1.6f;
+        [SerializeField] private float extraFallGravity = 18.0f;
+        [SerializeField] private float fallRagdollSpeedThreshold = -6.5f;
+        [SerializeField] private float ragdollRecoverTime = 1.0f;
+        [SerializeField] private float mouseSensitivity = 0.16f;
+        [SerializeField] private Vector3 firstPersonOffset = new Vector3(0f, 0.08f, 0.24f);
+        [SerializeField] private Vector3 thirdPersonOffset = new Vector3(0.45f, 0.45f, -3.2f);
+
+        private float _yaw;
+        private float _pitch;
+        private bool _controlsEnabled;
+        private float _shakeAmplitude;
+        private bool _isCarrying;
+        private LadderZone _activeLadder;
+        private bool _thirdPerson;
+
+        private Vector2 _moveInput;
+        private bool _sprintHeld;
+        private bool _jumpQueued;
+        private bool _jumpedThisFrame;
+        private bool _isGrounded;
+        private float _pendingBoostVy;
+        private float _jumpGraceUntil;
+        private bool _isRagdolled;
+        private float _airborneTime;
+        private float _recoverTimer;
+
+        public bool IsRagdolled => _isRagdolled;
+
+        public float MouseSensitivity
+        {
+            get => mouseSensitivity;
+            set => mouseSensitivity = Mathf.Clamp(value, 0.04f, 0.6f);
+        }
+
+        public bool ControlsEnabled => _controlsEnabled;
+
+        public void Configure(
+            Transform camPivot,
+            Transform lHand,
+            Transform rHand,
+            ActiveRagdollController ragdoll = null,
+            Transform camTx = null,
+            PlayerGrabber grabber = null)
+        {
+            cameraPivot = camPivot;
+            leftHand = lHand;
+            rightHand = rHand;
+            activeRagdoll = ragdoll;
+            cameraTransform = camTx;
+            playerGrabber = grabber;
+        }
+
+        private void Awake()
+        {
+            _yaw = transform.eulerAngles.y;
+            if (cameraPivot != null)
+            {
+                float xAngle = cameraPivot.localEulerAngles.x;
+                _pitch = xAngle > 180f ? xAngle - 360f : xAngle;
+            }
+        }
+
+        private void Start()
+        {
+            UpdateRagdollShadowMode();
+        }
+
+        public void SetControlsEnabled(bool enabled)
+        {
+            _controlsEnabled = enabled;
+            Cursor.lockState = enabled ? CursorLockMode.Locked : CursorLockMode.None;
+            Cursor.visible = !enabled;
+            if (leftHand != null) leftHand.gameObject.SetActive(enabled);
+            if (rightHand != null) rightHand.gameObject.SetActive(enabled);
+            UpdateRagdollShadowMode();
+        }
+
+        private void UpdateRagdollShadowMode()
+        {
+            if (activeRagdoll != null)
+                activeRagdoll.SetFirstPersonShadowsOnly(!_thirdPerson && _controlsEnabled);
+        }
+
+        public void SetCarrying(bool carrying)
+        {
+            _isCarrying = carrying;
+        }
+
+        public void AddCameraShake(float amount)
+        {
+            _shakeAmplitude = Mathf.Max(_shakeAmplitude, amount);
+        }
+
+        public void ApplyBoostVelocity(float vy)
+        {
+            _pendingBoostVy = Mathf.Max(_pendingBoostVy, vy);
+            _activeLadder = null;
+        }
+
+        public void SetLadderZone(LadderZone zone, bool entered)
+        {
+            if (entered)
+                _activeLadder = zone;
+            else if (_activeLadder == zone)
+                _activeLadder = null;
+        }
+
+        private void Update()
+        {
+            if (!_controlsEnabled)
+            {
+                _moveInput = Vector2.zero;
+                _sprintHeld = false;
+                if (activeRagdoll != null)
+                {
+                    Vector3 aim = cameraPivot != null
+                        ? cameraPivot.position + cameraPivot.forward * 8f
+                        : transform.position + transform.forward * 8f;
+                    activeRagdoll.UpdateLocomotion(0f, _isGrounded, false, false, aim, aim);
+                }
+                return;
+            }
+
+            Keyboard kb = Keyboard.current;
+            if (kb != null && kb.vKey.wasPressedThisFrame)
+            {
+                _thirdPerson = !_thirdPerson;
+                UpdateRagdollShadowMode();
+            }
+
+            HandleLook();
+            ReadMovementInput(kb);
+            UpdateRagdollAnim();
+        }
+
+        private void HandleLook()
+        {
+            Mouse mouse = Mouse.current;
+            if (mouse != null)
+            {
+                Vector2 delta = mouse.delta.ReadValue();
+                _yaw += delta.x * mouseSensitivity;
+                _pitch = Mathf.Clamp(_pitch - delta.y * mouseSensitivity, -82f, 82f);
+            }
+        }
+
+        private void ReadMovementInput(Keyboard kb)
+        {
+            _moveInput = Vector2.zero;
+            _sprintHeld = false;
+
+            if (kb == null)
+                return;
+
+            if (kb.wKey.isPressed || kb.upArrowKey.isPressed) _moveInput.y += 1f;
+            if (kb.sKey.isPressed || kb.downArrowKey.isPressed) _moveInput.y -= 1f;
+            if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) _moveInput.x += 1f;
+            if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) _moveInput.x -= 1f;
+            if (_moveInput.sqrMagnitude > 1f)
+                _moveInput.Normalize();
+
+            _sprintHeld = kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed;
+            if (kb.spaceKey.wasPressedThisFrame)
+                _jumpQueued = true;
+        }
+
+        private void FixedUpdate()
+        {
+            if (activeRagdoll == null || activeRagdoll.RagdollHips == null)
+                return;
+
+            Rigidbody hips = activeRagdoll.RagdollHips;
+            _isGrounded = CheckGrounded(hips.position, out float groundY);
+
+            if (!hips.useGravity)
+                hips.useGravity = true;
+
+            if (!_isGrounded && _activeLadder == null)
+            {
+                _airborneTime += Time.fixedDeltaTime;
+                hips.AddForce(Vector3.down * extraFallGravity, ForceMode.Acceleration);
+
+                if (!_isRagdolled && (hips.linearVelocity.y < fallRagdollSpeedThreshold || (_airborneTime > 0.55f && hips.linearVelocity.y < -2.5f)))
+                {
+                    _isRagdolled = true;
+                    _recoverTimer = 0f;
+                    activeRagdoll.SetRagdollLimp(true);
+                }
+            }
+
+            if (_isRagdolled)
+            {
+                _jumpQueued = false;
+                _pendingBoostVy = 0f;
+                if (_isGrounded && hips.linearVelocity.magnitude < 2.0f)
+                {
+                    _recoverTimer += Time.fixedDeltaTime;
+                    if (_recoverTimer >= ragdollRecoverTime)
+                    {
+                        _isRagdolled = false;
+                        _airborneTime = 0f;
+                        if (hips.position.y < groundY + activeRagdoll.HipGroundOffset * 0.7f)
+                            hips.position = new Vector3(hips.position.x, groundY + activeRagdoll.HipGroundOffset, hips.position.z);
+                        activeRagdoll.SetRagdollLimp(false, _yaw);
+                    }
+                }
+                else
+                {
+                    _recoverTimer = 0f;
+                }
+                activeRagdoll.SyncCloneToRagdoll(_yaw);
+                return;
+            }
+
+            if (_isGrounded)
+                _airborneTime = 0f;
+
+            activeRagdoll.ApplyUprightDrive(_yaw);
+
+            Quaternion yawRot = Quaternion.Euler(0f, _yaw, 0f);
+            Vector3 fwd = yawRot * Vector3.forward;
+            Vector3 right = yawRot * Vector3.right;
+
+            if (_controlsEnabled && _activeLadder != null && Mathf.Abs(_moveInput.y) > 0.05f)
+            {
+                if (_jumpQueued)
+                {
+                    _jumpQueued = false;
+                    _activeLadder = null;
+                    hips.useGravity = true;
+                    Vector3 v = hips.linearVelocity;
+                    v.y = Mathf.Sqrt(jumpHeight * 2f * 9.81f);
+                    hips.linearVelocity = v;
+                    _jumpGraceUntil = Time.time + 0.25f;
+                    _jumpedThisFrame = true;
+                }
+                else
+                {
+                    hips.useGravity = false;
+                    Vector3 climbVel = Vector3.up * (_moveInput.y * _activeLadder.ClimbSpeed)
+                                     + right * (_moveInput.x * walkSpeed * 0.55f);
+                    hips.linearVelocity = climbVel;
+                    activeRagdoll.SyncCloneToRagdoll(_yaw);
+                    return;
+                }
+            }
+
+            float speed = _sprintHeld ? sprintSpeed : walkSpeed;
+            Vector3 targetHoriz = _controlsEnabled ? (fwd * _moveInput.y + right * _moveInput.x) * speed : Vector3.zero;
+            Vector3 currentVel = hips.linearVelocity;
+            Vector3 newHoriz = Vector3.Lerp(new Vector3(currentVel.x, 0f, currentVel.z), targetHoriz, Time.fixedDeltaTime * 22f);
+
+            float vy = currentVel.y;
+            bool jumpedOrBoosted = false;
+            if (_pendingBoostVy > 0f)
+            {
+                vy = Mathf.Max(vy, _pendingBoostVy);
+                _pendingBoostVy = 0f;
+                _jumpGraceUntil = Time.time + 0.25f;
+                _jumpedThisFrame = true;
+                jumpedOrBoosted = true;
+            }
+            else if (_controlsEnabled && _jumpQueued && _isGrounded)
+            {
+                vy = Mathf.Sqrt(jumpHeight * 2f * 9.81f);
+                _jumpGraceUntil = Time.time + 0.25f;
+                _jumpedThisFrame = true;
+                jumpedOrBoosted = true;
+            }
+            _jumpQueued = false;
+
+            hips.linearVelocity = new Vector3(newHoriz.x, vy, newHoriz.z);
+
+            if (!jumpedOrBoosted && _isGrounded && Time.time > _jumpGraceUntil)
+            {
+                float targetY = groundY + activeRagdoll.HipGroundOffset;
+                float heightError = targetY - hips.position.y;
+                float accelY = heightError * 260f - currentVel.y * 34f + 9.81f;
+                hips.AddForce(Vector3.up * accelY, ForceMode.Acceleration);
+            }
+
+            activeRagdoll.SyncCloneToRagdoll(_yaw);
+        }
+
+        private bool CheckGrounded(Vector3 hipsPos, out float groundY)
+        {
+            float maxDist = (activeRagdoll != null ? activeRagdoll.HipGroundOffset : 0.85f) + 0.45f;
+            RaycastHit[] hits = Physics.SphereCastAll(
+                hipsPos + Vector3.up * 0.25f,
+                0.24f,
+                Vector3.down,
+                maxDist,
+                ~0,
+                QueryTriggerInteraction.Ignore);
+
+            bool found = false;
+            groundY = float.MinValue;
+            for (int i = 0; i < hits.Length; i++)
+            {
+                if (hits[i].collider != null && !hits[i].collider.transform.IsChildOf(transform))
+                {
+                    if (!found || hits[i].point.y > groundY)
+                    {
+                        groundY = hits[i].point.y;
+                        found = true;
+                    }
+                }
+            }
+            return found;
+        }
+
+        private void UpdateRagdollAnim()
+        {
+            if (activeRagdoll == null || activeRagdoll.RagdollHips == null)
+                return;
+
+            Vector3 flatVel = activeRagdoll.RagdollHips.linearVelocity;
+            flatVel.y = 0f;
+            float normSpeed = Mathf.Clamp01(flatVel.magnitude / sprintSpeed);
+            Vector3 aim = cameraPivot != null
+                ? cameraPivot.position + cameraPivot.forward * 10f
+                : activeRagdoll.RagdollHips.position + Vector3.forward * 10f;
+            Vector3 hold = playerGrabber != null ? playerGrabber.HoldWorldPosition : aim;
+            activeRagdoll.UpdateLocomotion(normSpeed, _isGrounded, _isCarrying, _jumpedThisFrame, aim, hold);
+            _jumpedThisFrame = false;
+        }
+
+        private void LateUpdate()
+        {
+            if (cameraPivot == null)
+                return;
+
+            Vector3 shake = Vector3.zero;
+            if (_shakeAmplitude > 0.001f)
+            {
+                _shakeAmplitude = Mathf.MoveTowards(_shakeAmplitude, 0f, Time.deltaTime * 0.85f);
+                shake = new Vector3(
+                    Mathf.Sin(Time.time * 48f) * _shakeAmplitude * 0.22f,
+                    Mathf.Cos(Time.time * 55f) * _shakeAmplitude * 0.22f,
+                    0f);
+            }
+
+            Vector3 headPos;
+            if (activeRagdoll != null && activeRagdoll.RagdollHead != null)
+                headPos = activeRagdoll.RagdollHead.position;
+            else if (activeRagdoll != null && activeRagdoll.RagdollHips != null)
+                headPos = activeRagdoll.RagdollHips.position + Vector3.up * 0.55f;
+            else
+                headPos = transform.position + Vector3.up * 1.35f;
+
+            cameraPivot.position = headPos + shake;
+            cameraPivot.rotation = Quaternion.Euler(_pitch, _yaw, 0f);
+
+            if (cameraTransform != null)
+            {
+                if (_thirdPerson)
+                    cameraTransform.localPosition = Vector3.Lerp(cameraTransform.localPosition, thirdPersonOffset, Time.deltaTime * 14f);
+                else
+                    cameraTransform.localPosition = firstPersonOffset;
+            }
+        }
+    }
+}

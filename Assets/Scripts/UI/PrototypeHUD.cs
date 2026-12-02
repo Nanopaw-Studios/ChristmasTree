@@ -1,0 +1,300 @@
+using System;
+using System.IO;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+namespace ChristmasTree
+{
+    public class PrototypeHUD : MonoBehaviour
+    {
+        [SerializeField] private TreeStateTracker treeState;
+        [SerializeField] private ElfPlayerController playerController;
+        [SerializeField] private PlayerGrabber playerGrabber;
+
+        [SerializeField] private GameObject introPanel;
+        [SerializeField] private Button introStartButton;
+        [SerializeField] private GameObject pausePanel;
+        [SerializeField] private Button resumeButton;
+        [SerializeField] private Button resetButton;
+        [SerializeField] private Button quitButton;
+        [SerializeField] private Slider sensitivitySlider;
+        [SerializeField] private Slider volumeSlider;
+
+        [SerializeField] private Image crosshairDot;
+        [SerializeField] private GameObject promptBox;
+        [SerializeField] private Text promptText;
+        [SerializeField] private GameObject holdBarRoot;
+        [SerializeField] private Image holdBarFill;
+        [SerializeField] private Text checklistText;
+        [SerializeField] private CanvasGroup finaleBannerGroup;
+        [SerializeField] private GameObject toastRoot;
+        [SerializeField] private Text toastText;
+
+        private bool _introActive = true;
+        private bool _paused;
+        private float _toastTimer;
+        private float _finaleBannerTarget;
+        private float _checklistRefreshTimer;
+
+        public void Configure(
+            TreeStateTracker tracker,
+            ElfPlayerController controller,
+            PlayerGrabber grabber,
+            GameObject intro,
+            Button startBtn,
+            GameObject pause,
+            Button resumeBtn,
+            Button resetBtn,
+            Button quitBtn,
+            Slider sensSlider,
+            Slider volSlider,
+            Image crosshair,
+            GameObject promptObj,
+            Text promptLabel,
+            GameObject holdRoot,
+            Image holdFill,
+            Text checklist,
+            CanvasGroup finaleBanner,
+            GameObject toastObj,
+            Text toastLabel)
+        {
+            treeState = tracker;
+            playerController = controller;
+            playerGrabber = grabber;
+            introPanel = intro;
+            introStartButton = startBtn;
+            pausePanel = pause;
+            resumeButton = resumeBtn;
+            resetButton = resetBtn;
+            quitButton = quitBtn;
+            sensitivitySlider = sensSlider;
+            volumeSlider = volSlider;
+            crosshairDot = crosshair;
+            promptBox = promptObj;
+            promptText = promptLabel;
+            holdBarRoot = holdRoot;
+            holdBarFill = holdFill;
+            checklistText = checklist;
+            finaleBannerGroup = finaleBanner;
+            toastRoot = toastObj;
+            toastText = toastLabel;
+        }
+
+        private void Awake()
+        {
+            if (introStartButton != null)
+                introStartButton.onClick.AddListener(DismissIntro);
+            if (resumeButton != null)
+                resumeButton.onClick.AddListener(() => SetPaused(false));
+            if (resetButton != null)
+                resetButton.onClick.AddListener(ResetPrototypeScene);
+            if (quitButton != null)
+                quitButton.onClick.AddListener(QuitPrototype);
+
+            if (sensitivitySlider != null && playerController != null)
+            {
+                sensitivitySlider.value = playerController.MouseSensitivity;
+                sensitivitySlider.onValueChanged.AddListener(v => playerController.MouseSensitivity = v);
+            }
+
+            if (volumeSlider != null)
+            {
+                volumeSlider.value = 0.85f;
+                volumeSlider.onValueChanged.AddListener(v =>
+                {
+                    if (ChristmasAudio.Instance != null)
+                        ChristmasAudio.Instance.MasterVolume = v;
+                });
+            }
+
+            if (pausePanel != null)
+                pausePanel.SetActive(false);
+            if (toastRoot != null)
+                toastRoot.SetActive(false);
+            if (finaleBannerGroup != null)
+                finaleBannerGroup.alpha = 0f;
+        }
+
+        private void Start()
+        {
+            if (treeState != null)
+                treeState.OnStateChanged += RefreshChecklist;
+
+            if (introPanel != null)
+                introPanel.SetActive(true);
+
+            _introActive = true;
+            if (playerController != null)
+                playerController.SetControlsEnabled(false);
+
+            RefreshChecklist();
+        }
+
+        private void OnDestroy()
+        {
+            if (treeState != null)
+                treeState.OnStateChanged -= RefreshChecklist;
+        }
+
+        public void DismissIntro()
+        {
+            if (!_introActive)
+                return;
+
+            _introActive = false;
+            if (introPanel != null)
+                introPanel.SetActive(false);
+            if (playerController != null)
+                playerController.SetControlsEnabled(true);
+        }
+
+        public void SetFinaleBannerVisible(bool visible)
+        {
+            _finaleBannerTarget = visible ? 1f : 0f;
+        }
+
+        public void ShowToast(string message, float duration = 2.5f)
+        {
+            if (toastRoot == null || toastText == null)
+                return;
+            toastText.text = message;
+            toastRoot.SetActive(true);
+            _toastTimer = duration;
+        }
+
+        private void Update()
+        {
+            Keyboard kb = Keyboard.current;
+            if (kb != null)
+            {
+                if (_introActive && (kb.spaceKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame))
+                {
+                    DismissIntro();
+                    return;
+                }
+
+                if (!_introActive && kb.escapeKey.wasPressedThisFrame && (treeState == null || !treeState.IsFinaleActive))
+                    SetPaused(!_paused);
+
+                if (kb.f12Key.wasPressedThisFrame)
+                    TakeScreenshot();
+            }
+
+            UpdatePromptAndCrosshair();
+            UpdateToast();
+            UpdateFinaleBanner();
+
+            _checklistRefreshTimer += Time.deltaTime;
+            if (_checklistRefreshTimer >= 0.5f)
+            {
+                _checklistRefreshTimer = 0f;
+                RefreshChecklist();
+            }
+        }
+
+        private void UpdatePromptAndCrosshair()
+        {
+            if (playerGrabber == null)
+                return;
+
+            bool showPrompt = !_introActive && !_paused && !string.IsNullOrEmpty(playerGrabber.CurrentPrompt);
+            if (promptBox != null)
+                promptBox.SetActive(showPrompt);
+            if (promptText != null && showPrompt)
+                promptText.text = playerGrabber.CurrentPrompt;
+
+            float hold = playerGrabber.HoldProgress;
+            if (holdBarRoot != null)
+                holdBarRoot.SetActive(hold > 0.01f);
+            if (holdBarFill != null)
+                holdBarFill.fillAmount = hold;
+
+            if (crosshairDot != null)
+            {
+                bool active = playerGrabber.HasInteractTarget;
+                bool snapping = playerGrabber.IsSnapping;
+                crosshairDot.color = snapping
+                    ? new Color(1f, 0.88f, 0.25f, 1f)
+                    : (active ? Color.white : new Color(1f, 1f, 1f, 0.65f));
+                float s = snapping ? 1.55f : (active ? 1.25f : 1f);
+                crosshairDot.rectTransform.localScale = new Vector3(s, s, 1f);
+            }
+        }
+
+        private void UpdateToast()
+        {
+            if (_toastTimer > 0f)
+            {
+                _toastTimer -= Time.deltaTime;
+                if (_toastTimer <= 0f && toastRoot != null)
+                    toastRoot.SetActive(false);
+            }
+        }
+
+        private void UpdateFinaleBanner()
+        {
+            if (finaleBannerGroup == null)
+                return;
+
+            if (!Mathf.Approximately(finaleBannerGroup.alpha, _finaleBannerTarget))
+                finaleBannerGroup.alpha = Mathf.MoveTowards(finaleBannerGroup.alpha, _finaleBannerTarget, Time.deltaTime * 1.8f);
+        }
+
+        private void RefreshChecklist()
+        {
+            if (checklistText == null || treeState == null)
+                return;
+
+            string logMark = treeState.IsTrunkUpright ? "[x]" : "[ ]";
+            string branchMark = treeState.FilledBranchSockets > 0 ? "[x]" : "[ ]";
+            string starMark = treeState.IsStarPlaced ? "[x]" : "[ ]";
+            string switchMark = treeState.HasFinaleCompleted ? "[x]" : "[ ]";
+            int presents = treeState.CountPresentsNearTree();
+
+            checklistText.text =
+                "<b>NORTH POLE TREE PROJECT</b>\n" +
+                $"{logMark} Stand up the fallen log\n" +
+                $"{branchMark} Branches: {treeState.FilledBranchSockets}/{treeState.TotalBranchSockets}\n" +
+                $"    Baubles: {treeState.FilledBaubles}  |  Lights: {treeState.FilledFairyLights}\n" +
+                $"    Presents under tree: {presents}\n" +
+                $"{starMark} Place Star Topper\n" +
+                $"{switchMark} Pull Lights-On Switch";
+        }
+
+        private void SetPaused(bool paused)
+        {
+            _paused = paused;
+            if (pausePanel != null)
+                pausePanel.SetActive(paused);
+            Time.timeScale = paused ? 0f : 1f;
+            if (playerController != null)
+                playerController.SetControlsEnabled(!paused);
+        }
+
+        private void ResetPrototypeScene()
+        {
+            Time.timeScale = 1f;
+            SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+        }
+
+        private void QuitPrototype()
+        {
+            Time.timeScale = 1f;
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
+        }
+
+        private void TakeScreenshot()
+        {
+            string filename = $"ChristmasTree_{DateTime.Now:yyyyMMdd_HHmmss}.png";
+            string path = Path.Combine(Application.persistentDataPath, filename);
+            ScreenCapture.CaptureScreenshot(path);
+            ShowToast($"Saved screenshot: {filename}", 3f);
+        }
+    }
+}

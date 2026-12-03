@@ -44,6 +44,9 @@ namespace ChristmasTree
         private readonly Vector4[] _excludeMaxBuffer = new Vector4[MaxExcludeBoxes];
         private readonly List<MeshRenderer> _staticRenderers = new List<MeshRenderer>();
         private readonly HashSet<Transform> _ignoredSet = new HashSet<Transform>();
+        private static readonly HashSet<Collider> ActiveExclusionColliders = new HashSet<Collider>();
+
+        public static bool IsExclusionCollider(Collider col) => col != null && ActiveExclusionColliders.Contains(col);
 
         private static readonly int SnowOcclusionTexId = Shader.PropertyToID("_SnowOcclusionTex");
         private static readonly int SnowTrailTexId = Shader.PropertyToID("_SnowTrailTex");
@@ -66,6 +69,23 @@ namespace ChristmasTree
         private void Awake()
         {
             InitializeResources();
+            SanitizeExclusionZones();
+        }
+
+        private void SanitizeExclusionZones()
+        {
+            if (indoorExclusionZones == null)
+                return;
+
+            for (int i = 0; i < indoorExclusionZones.Length; i++)
+            {
+                BoxCollider box = indoorExclusionZones[i];
+                if (box == null)
+                    continue;
+                box.isTrigger = true;
+                box.gameObject.layer = 2;
+                ActiveExclusionColliders.Add(box);
+            }
         }
 
         private void Start()
@@ -102,6 +122,15 @@ namespace ChristmasTree
             if (_trailStampMat != null) Destroy(_trailStampMat);
             if (_cutGroundMesh != null) Destroy(_cutGroundMesh);
             if (_cutSnowMesh != null) Destroy(_cutSnowMesh);
+
+            if (indoorExclusionZones != null)
+            {
+                for (int i = 0; i < indoorExclusionZones.Length; i++)
+                {
+                    if (indoorExclusionZones[i] != null)
+                        ActiveExclusionColliders.Remove(indoorExclusionZones[i]);
+                }
+            }
         }
 
         private void HandleTreeStateChanged()

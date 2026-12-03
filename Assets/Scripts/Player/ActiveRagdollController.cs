@@ -26,6 +26,7 @@ namespace ChristmasTree
         private float _currentIkWeight;
         private Collider[] _ragdollColliders;
         private ActiveRagdollJoint[] _joints;
+        private bool[,] _adjacentPairs;
         private Quaternion _hipsBindOffset = Quaternion.identity;
 
         public Animator CloneAnimator => cloneAnimator;
@@ -86,14 +87,63 @@ namespace ChristmasTree
             if (_ragdollColliders == null || _ragdollColliders.Length == 0)
                 return;
 
-            for (int i = 0; i < _ragdollColliders.Length; i++)
+            int n = _ragdollColliders.Length;
+            _adjacentPairs = new bool[n, n];
+            var allJoints = ragdollHips != null ? ragdollHips.GetComponentsInChildren<ConfigurableJoint>(true) : System.Array.Empty<ConfigurableJoint>();
+
+            for (int i = 0; i < n; i++)
             {
-                if (_ragdollColliders[i] == null)
-                    continue;
-                for (int j = i + 1; j < _ragdollColliders.Length; j++)
+                Collider ci = _ragdollColliders[i];
+                if (ci == null) continue;
+                Rigidbody ri = ci.attachedRigidbody;
+                for (int j = i + 1; j < n; j++)
                 {
-                    if (_ragdollColliders[j] != null)
-                        Physics.IgnoreCollision(_ragdollColliders[i], _ragdollColliders[j], true);
+                    Collider cj = _ragdollColliders[j];
+                    if (cj == null) continue;
+                    Rigidbody rj = cj.attachedRigidbody;
+                    bool adj = (ri != null && rj != null && ri == rj);
+                    if (!adj)
+                    {
+                        Bounds expandedJ = cj.bounds;
+                        expandedJ.Expand(0.12f);
+                        if (ci.bounds.Intersects(expandedJ))
+                            adj = true;
+                    }
+                    if (!adj && ri != null && rj != null)
+                    {
+                        for (int k = 0; k < allJoints.Length; k++)
+                        {
+                            var jt = allJoints[k];
+                            if (jt == null) continue;
+                            Rigidbody ja = jt.GetComponent<Rigidbody>();
+                            Rigidbody jb = jt.connectedBody;
+                            if ((ja == ri && jb == rj) || (ja == rj && jb == ri))
+                            {
+                                adj = true;
+                                break;
+                            }
+                        }
+                    }
+                    _adjacentPairs[i, j] = adj;
+                    _adjacentPairs[j, i] = adj;
+                    Physics.IgnoreCollision(ci, cj, true);
+                }
+            }
+        }
+
+        private void SetNonAdjacentSelfCollisions(bool enable)
+        {
+            if (_ragdollColliders == null || _adjacentPairs == null)
+                return;
+            int n = _ragdollColliders.Length;
+            for (int i = 0; i < n; i++)
+            {
+                if (_ragdollColliders[i] == null) continue;
+                for (int j = i + 1; j < n; j++)
+                {
+                    if (_ragdollColliders[j] == null || _adjacentPairs[i, j])
+                        continue;
+                    Physics.IgnoreCollision(_ragdollColliders[i], _ragdollColliders[j], !enable);
                 }
             }
         }
@@ -162,8 +212,11 @@ namespace ChristmasTree
         public void SetRagdollLimp(bool limp, float recoverYaw = 0f)
         {
             IsLimp = limp;
+            SetNonAdjacentSelfCollisions(limp);
             if (ragdollHips != null)
             {
+                ragdollHips.maxAngularVelocity = limp ? 12f : 50f;
+                ragdollHips.angularDamping = limp ? 2.5f : 0.05f;
                 if (limp)
                 {
                     ragdollHips.constraints = RigidbodyConstraints.None;

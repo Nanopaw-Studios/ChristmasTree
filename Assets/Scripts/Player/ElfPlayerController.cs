@@ -15,7 +15,8 @@ namespace ChristmasTree
         [SerializeField] private float sprintSpeed = 11.0f;
         [SerializeField] private float jumpHeight = 1.6f;
         [SerializeField] private float extraFallGravity = 18.0f;
-        [SerializeField] private float fallRagdollSpeedThreshold = -6.5f;
+        [SerializeField] private float fallRagdollAirborneTime = 1.35f;
+        [SerializeField] private float fallRagdollSpeedThreshold = -24.0f;
         [SerializeField] private float ragdollRecoverTime = 1.0f;
         [SerializeField] private float mouseSensitivity = 0.16f;
         [SerializeField] private Vector3 firstPersonOffset = new Vector3(0f, 0.08f, 0.24f);
@@ -39,6 +40,7 @@ namespace ChristmasTree
         private bool _isRagdolled;
         private float _airborneTime;
         private float _recoverTimer;
+        private float _peakFallSpeed;
         private bool _jumpedForNetwork;
         private float _heldItemRadius;
         private float _baseFov = 60f;
@@ -182,7 +184,7 @@ namespace ChristmasTree
         private void UpdateRagdollShadowMode()
         {
             if (activeRagdoll != null)
-                activeRagdoll.SetFirstPersonShadowsOnly(!_thirdPerson && _controlsEnabled);
+                activeRagdoll.SetFirstPersonShadowsOnly(!_thirdPerson && !IsRemoteProxy && !_sleepLocked);
         }
 
         public void SetCarrying(bool carrying)
@@ -291,20 +293,29 @@ namespace ChristmasTree
             if (!_isGrounded && _activeLadder == null)
             {
                 _airborneTime += Time.fixedDeltaTime;
+                _peakFallSpeed = Mathf.Min(_peakFallSpeed, hips.linearVelocity.y);
                 hips.AddForce(Vector3.down * extraFallGravity, ForceMode.Acceleration);
 
-                if (!_isRagdolled && (hips.linearVelocity.y < fallRagdollSpeedThreshold || (_airborneTime > 0.55f && hips.linearVelocity.y < -2.5f)))
+                if (!_isRagdolled && (hips.linearVelocity.y < fallRagdollSpeedThreshold || (_airborneTime >= fallRagdollAirborneTime && hips.linearVelocity.y < -4.0f)))
                 {
                     _isRagdolled = true;
                     _recoverTimer = 0f;
                     activeRagdoll.SetRagdollLimp(true);
                 }
             }
+            else if (!_isRagdolled && _isGrounded && _peakFallSpeed < -24.0f)
+            {
+                _isRagdolled = true;
+                _recoverTimer = 0f;
+                _peakFallSpeed = 0f;
+                activeRagdoll.SetRagdollLimp(true);
+            }
 
             if (_isRagdolled)
             {
                 _jumpQueued = false;
                 _pendingBoostVy = 0f;
+                _peakFallSpeed = 0f;
                 if (_isGrounded && hips.linearVelocity.magnitude < 2.0f)
                 {
                     _recoverTimer += Time.fixedDeltaTime;
@@ -326,7 +337,10 @@ namespace ChristmasTree
             }
 
             if (_isGrounded)
+            {
                 _airborneTime = 0f;
+                _peakFallSpeed = 0f;
+            }
 
             activeRagdoll.ApplyUprightDrive(_yaw);
 
@@ -334,7 +348,7 @@ namespace ChristmasTree
             Vector3 fwd = yawRot * Vector3.forward;
             Vector3 right = yawRot * Vector3.right;
 
-            if (_controlsEnabled && _activeLadder != null && Mathf.Abs(_moveInput.y) > 0.05f)
+            if (_controlsEnabled && _activeLadder != null && (!_isGrounded || _moveInput.y > 0.05f || _jumpQueued))
             {
                 if (_jumpQueued)
                 {
@@ -351,6 +365,8 @@ namespace ChristmasTree
                 else
                 {
                     hips.useGravity = false;
+                    _airborneTime = 0f;
+                    _peakFallSpeed = 0f;
                     Vector3 climbVel = Vector3.up * (_moveInput.y * _activeLadder.ClimbSpeed)
                                      + right * (_moveInput.x * walkSpeed * 0.55f);
                     hips.linearVelocity = climbVel;
@@ -387,7 +403,7 @@ namespace ChristmasTree
 
             hips.linearVelocity = new Vector3(newHoriz.x, vy, newHoriz.z);
 
-            if (!jumpedOrBoosted && _isGrounded && Time.time > _jumpGraceUntil)
+            if (!jumpedOrBoosted && _isGrounded && Time.time > _jumpGraceUntil && currentVel.y > -4.5f)
             {
                 float targetY = groundY + activeRagdoll.HipGroundOffset;
                 float heightError = targetY - hips.position.y;
@@ -411,9 +427,22 @@ namespace ChristmasTree
 
             bool found = false;
             groundY = float.MinValue;
+            Transform ladderRoot = _activeLadder != null && _activeLadder.transform.parent != null
+                ? _activeLadder.transform.parent
+                : (_activeLadder != null ? _activeLadder.transform : null);
+            int playerLayerMask = 1 << gameObject.layer;
             for (int i = 0; i < hits.Length; i++)
             {
-                if (hits[i].collider != null && !hits[i].collider.transform.IsChildOf(transform))
+                Collider c = hits[i].collider;
+                if (c == null || c.transform.IsChildOf(transform))
+                    continue;
+                if (hits[i].distance <= 0.0001f && hits[i].point == Vector3.zero)
+                    continue;
+                if (SnowCoverageManager.IsExclusionCollider(c))
+                    continue;
+                if ((c.excludeLayers.value & playerLayerMask) != 0)
+                    continue;
+                if (ladderRoot == null || !c.transform.IsChildOf(ladderRoot))
                 {
                     if (!found || hits[i].point.y > groundY)
                     {

@@ -138,7 +138,7 @@ Material:
     - _SrcBlend: 1
     - _SrcBlendAlpha: 1
     - _Surface: 0
-    - _TopBlend: 1
+    - _TopBlend: 0
     - _TopBumpScale: 1
     - _TopNoiseScale: 1.5
     - _TopNoiseStrength: 0.35

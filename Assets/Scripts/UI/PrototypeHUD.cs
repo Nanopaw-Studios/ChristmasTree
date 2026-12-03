@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using FishNet;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
@@ -37,6 +38,31 @@ namespace ChristmasTree
         private float _toastTimer;
         private float _finaleBannerTarget;
         private float _checklistRefreshTimer;
+
+        public bool IsIntroActive => _introActive;
+        public bool IsPaused => _paused;
+
+        public void BindLocalPlayer(ElfPlayerController controller, PlayerGrabber grabber)
+        {
+            playerController = controller;
+            playerGrabber = grabber;
+
+            if (sensitivitySlider != null && playerController != null)
+            {
+                sensitivitySlider.onValueChanged.RemoveAllListeners();
+                sensitivitySlider.value = playerController.MouseSensitivity;
+                sensitivitySlider.onValueChanged.AddListener(v =>
+                {
+                    if (playerController != null)
+                        playerController.MouseSensitivity = v;
+                });
+            }
+
+            if (_introActive)
+                DismissIntro();
+            else if (playerController != null)
+                playerController.SetControlsEnabled(!_paused);
+        }
 
         public void Configure(
             TreeStateTracker tracker,
@@ -148,6 +174,8 @@ namespace ChristmasTree
                 introPanel.SetActive(false);
             if (playerController != null)
                 playerController.SetControlsEnabled(true);
+            if (MusicManager.Instance != null)
+                MusicManager.Instance.StartAmbientMode();
         }
 
         public void SetFinaleBannerVisible(bool visible)
@@ -268,7 +296,9 @@ namespace ChristmasTree
             _paused = paused;
             if (pausePanel != null)
                 pausePanel.SetActive(paused);
-            Time.timeScale = paused ? 0f : 1f;
+            bool isNetworked = InstanceFinder.NetworkManager != null
+                && (InstanceFinder.IsServerStarted || InstanceFinder.IsClientStarted);
+            Time.timeScale = (!isNetworked && paused) ? 0f : 1f;
             if (playerController != null)
                 playerController.SetControlsEnabled(!paused);
         }

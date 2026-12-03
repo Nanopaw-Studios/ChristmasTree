@@ -1,9 +1,12 @@
 using System.Collections;
+using ChristmasTree.Networking;
+using FishNet.Connection;
+using FishNet.Object;
 using UnityEngine;
 
 namespace ChristmasTree
 {
-    public class SupplyCrate : MonoBehaviour
+    public class SupplyCrate : NetworkBehaviour
     {
         [SerializeField] private string crateLabel = "Supplies";
         [SerializeField] private GrabbableItem[] prefabs;
@@ -30,6 +33,56 @@ namespace ChristmasTree
                 _baseScale = bounceVisual.localScale;
         }
 
+        public void RequestSpawnForGrab(PlayerGrabber requester)
+        {
+            if (!IsSpawned)
+            {
+                GrabbableItem spawned = SpawnForGrab();
+                if (spawned != null && requester != null)
+                    requester.CompleteNetworkedPickup(spawned);
+                return;
+            }
+
+            SpawnForGrabServerRpc();
+        }
+
+        [ServerRpc(RequireOwnership = false)]
+        private void SpawnForGrabServerRpc(NetworkConnection sender = null)
+        {
+            if (prefabs == null || prefabs.Length == 0 || sender == null || !sender.IsActive)
+                return;
+
+            GrabbableItem prefab = prefabs[_nextIndex % prefabs.Length];
+            _nextIndex++;
+            if (prefab == null)
+                return;
+
+            Vector3 pos = GetClearedSpawnPosition(prefab);
+            GrabbableItem instance = Instantiate(prefab, pos, Quaternion.identity);
+
+            if (instance.TryGetComponent<NetworkObject>(out NetworkObject nob))
+                ServerManager.Spawn(nob, sender);
+
+            PlayCrateFeedbackObserversRpc();
+
+            if (instance.TryGetComponent<NetworkGrabbable>(out NetworkGrabbable netItem))
+                netItem.ServerAssignGrabbedTo(sender);
+        }
+
+        [ObserversRpc]
+        private void PlayCrateFeedbackObserversRpc()
+        {
+            if (bounceVisual != null)
+            {
+                if (_bounceRoutine != null)
+                    StopCoroutine(_bounceRoutine);
+                _bounceRoutine = StartCoroutine(PlayBounce());
+            }
+
+            if (ChristmasAudio.Instance != null)
+                ChristmasAudio.Instance.PlayPickup();
+        }
+
         public GrabbableItem SpawnForGrab()
         {
             if (prefabs == null || prefabs.Length == 0)
@@ -40,7 +93,7 @@ namespace ChristmasTree
             if (prefab == null)
                 return null;
 
-            Vector3 pos = spawnPoint != null ? spawnPoint.position : transform.position + Vector3.up * 0.9f;
+            Vector3 pos = GetClearedSpawnPosition(prefab);
             GrabbableItem instance = Instantiate(prefab, pos, Quaternion.identity);
 
             if (bounceVisual != null)
@@ -54,6 +107,19 @@ namespace ChristmasTree
                 ChristmasAudio.Instance.PlayPickup();
 
             return instance;
+        }
+
+        private Vector3 GetClearedSpawnPosition(GrabbableItem prefab)
+        {
+            Vector3 basePos = spawnPoint != null ? spawnPoint.position : transform.position + Vector3.up * 0.9f;
+            float extraUp = 0.55f;
+            if (prefab != null)
+            {
+                var cols = prefab.GetComponentsInChildren<Collider>(true);
+                if (cols.Length > 0)
+                    extraUp = Mathf.Clamp(cols[0].bounds.extents.y + 0.35f, 0.45f, 2.2f);
+            }
+            return basePos + Vector3.up * extraUp;
         }
 
         private IEnumerator PlayBounce()

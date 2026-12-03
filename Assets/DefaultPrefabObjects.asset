@@ -13,15 +13,30 @@ MonoBehaviour:
   m_Name: DefaultPrefabObjects
   m_EditorClassIdentifier: FishNet.Runtime::FishNet.Managing.Object.DefaultPrefabObjects
   _prefabs:
+  - {fileID: 2974414774886876340, guid: 6600496b44c35234e9f5f307ea57cebd, type: 3}
   - {fileID: 4512293259955182956, guid: fe2b65b02f0484b41aa8cfa9fbbb0e1d, type: 3}
   - {fileID: 4512293259955182956, guid: 35639798ad77fc145871588b25d66259, type: 3}
+  - {fileID: 8078536811939393884, guid: 43caec0c12ca9bb41b7a213ead2434de, type: 3}
   - {fileID: 4512293259955182956, guid: 0d6d0f48b03b17f49a6340103cd9b9d0, type: 3}
   - {fileID: 8475222101369129519, guid: 8cf33e8e99a9b0c4c8f29ff725650de6, type: 3}
+  - {fileID: 911937654494532709, guid: d1edca4d1ac118b4f86912463db23bb3, type: 3}
+  - {fileID: 7599075737279315855, guid: 2ee79efb2b61c954eb6e5ea808d046be, type: 3}
+  - {fileID: 5905335059567745588, guid: b1b70c22a9a7024428278a7727d530ae, type: 3}
   - {fileID: 4512293259955182956, guid: dafef736ca1ae384e9a19eb672843563, type: 3}
   - {fileID: 201277550, guid: 5b712878ecece354ba4ffb026c0a221c, type: 3}
+  - {fileID: 1314594210065388900, guid: 8b6374ef28215434e899f843760d6097, type: 3}
+  - {fileID: 3876833787425723294, guid: ebe058040f27f91469a2df82ae9b1cf6, type: 3}
+  - {fileID: 3474446262528396108, guid: 3354289f0430b8644ae988edb36fb093, type: 3}
+  - {fileID: 3290896611349885802, guid: 962118cdd690cd24ba356e9d1a3afc83, type: 3}
+  - {fileID: 8290099240396518794, guid: 2d7108880adb68547a3509125f48657b, type: 3}
+  - {fileID: 7948298204998710646, guid: 658003e0ef9731c48badc74feac1638b, type: 3}
+  - {fileID: 6900010294467535910, guid: b20b597c219a1184d851bee0d39725bb, type: 3}
   - {fileID: 4512293259955182956, guid: b8017cef39731ba439c70fecc09488e3, type: 3}
   - {fileID: 201277550, guid: 26a567abbe21227428f5c3d309d1d73c, type: 3}
+  - {fileID: 2174024598087519147, guid: ecd74cd00ab9b174c9341173115b571f, type: 3}
+  - {fileID: 3271152571980955302, guid: 0999dc0134caf9242957efc9d536bacc, type: 3}
   - {fileID: 4512293259955182956, guid: 44611030e61220d42ab7c37ba3c0ea92, type: 3}
   - {fileID: 8192566354860284824, guid: 6331b3542e64a564c81bc39cedf70c8d, type: 3}
   - {fileID: 4512293259955182956, guid: f32d4c19de900e64cb73cedcb8ba6f70, type: 3}
+  - {fileID: 3453600963080093270, guid: 7777bb4be7b9c0b48a5023d8c04c8247, type: 3}
   - {fileID: 611616139817875448, guid: bf5f023b4017a5e41a9815ec5745df3d, type: 3}

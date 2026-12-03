@@ -1,3 +1,4 @@
+using ChristmasTree.Networking;
 using UnityEngine;
 
 namespace ChristmasTree
@@ -73,7 +74,10 @@ namespace ChristmasTree
                 return;
             }
 
-            finaleController.TriggerFinale();
+            if (TryGetComponent<NetworkFinaleSync>(out NetworkFinaleSync netFinale) && netFinale.IsSpawned)
+                netFinale.RequestTriggerFinale();
+            else
+                finaleController.TriggerFinale();
         }
     }
 }

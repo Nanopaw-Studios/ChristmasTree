@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using ChristmasTree.Networking;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
@@ -33,7 +34,9 @@ namespace ChristmasTree
         private Transform _freeAttachParent;
         private Vector3 _freeAttachPos;
         private Quaternion _freeAttachRot;
+        private float _holdDistanceAdjust;
 
+        public bool IsRemoteProxy { get; set; }
         public string CurrentPrompt { get; private set; }
         public bool HasInteractTarget { get; private set; }
         public bool IsSnapping => _heldItem != null && (_targetedSocket != null || _hasFreeAttach);
@@ -51,7 +54,7 @@ namespace ChristmasTree
             get
             {
                 if (_heldItem != null)
-                    return _heldItem.transform.position;
+                    return _heldItem.GetGripWorldPosition(CarryOrigin.position);
                 if (_activeLever != null)
                     return _activeLever.HandleWorldPosition;
                 return _aimIkPoint;
@@ -88,9 +91,16 @@ namespace ChristmasTree
             attachSparkleFx = sparkleFx;
         }
 
+        public void SetTreeState(TreeStateTracker tracker)
+        {
+            treeState = tracker;
+        }
+
         private void Awake()
         {
             _activeRagdoll = GetComponent<ActiveRagdollController>();
+            if (treeState == null)
+                treeState = FindAnyObjectByType<TreeStateTracker>();
             if (holdOrigin == null && playerCamera != null)
                 holdOrigin = playerCamera.transform.parent != null ? playerCamera.transform.parent : playerCamera.transform;
         }
@@ -99,15 +109,26 @@ namespace ChristmasTree
         {
             if (_heldItem == null)
                 return;
-            _heldItem.ReleaseLoose(Vector3.zero, Vector3.zero);
+            GrabbableItem item = _heldItem;
             _heldItem = null;
+            if (item.TryGetComponent<NetworkGrabbable>(out NetworkGrabbable netItem) && netItem.IsSpawned)
+                netItem.RequestRelease(Vector3.zero, Vector3.zero);
+            else
+                item.ReleaseLoose(Vector3.zero, Vector3.zero);
             if (playerController != null)
+            {
                 playerController.SetCarrying(false);
+                playerController.SetHeldItemRadius(0f);
+            }
+            _holdDistanceAdjust = 0f;
             ClearSocketVisuals();
         }
 
         private void Update()
         {
+            if (IsRemoteProxy)
+                return;
+
             if (playerController != null && !playerController.ControlsEnabled)
             {
                 if (_activeHoldTarget != null)
@@ -134,11 +155,18 @@ namespace ChristmasTree
 
             if (_heldItem != null)
             {
+                if (mouse != null)
+                {
+                    float scrollY = mouse.scroll.ReadValue().y;
+                    if (Mathf.Abs(scrollY) > 0.01f)
+                        _holdDistanceAdjust = Mathf.Clamp(_holdDistanceAdjust + Mathf.Sign(scrollY) * 0.45f, -1.0f, 5.0f);
+                }
+
                 UpdateSocketDiscovery();
 
                 CurrentPrompt = (_targetedSocket != null || _hasFreeAttach)
                     ? $"Release [LMB / E] Attach {_heldItem.DisplayName}"
-                    : $"Holding {_heldItem.DisplayName} — [LMB / E] Drop | [RMB] Throw";
+                    : $"Holding {_heldItem.DisplayName} — [LMB / E] Drop | [RMB] Throw | [Scroll] Distance";
                 HasInteractTarget = true;
 
                 if (throwDown)
@@ -156,13 +184,13 @@ namespace ChristmasTree
 
         private void FixedUpdate()
         {
-            if (_heldItem == null)
+            if (IsRemoteProxy || _heldItem == null)
                 return;
 
             Transform origin = CarryOrigin;
-            Vector3 targetWorld = origin.TransformPoint(_heldItem.HoldOffset);
-            targetWorld.y = Mathf.Max(targetWorld.y, 0.35f);
-            Quaternion targetRot = origin.rotation * Quaternion.Euler(_heldItem.HoldEulerOffset);
+            Vector3 targetWorld = origin.TransformPoint(_heldItem.GetSmartHoldOffset(_holdDistanceAdjust));
+            targetWorld.y = Mathf.Max(targetWorld.y, _heldItem.BottomExtent + 0.15f);
+            Quaternion targetRot = origin.rotation * Quaternion.Euler(_heldItem.GetSmartHoldEuler());
             _heldItem.DrivePhysicalHold(targetWorld, targetRot);
         }
 
@@ -173,7 +201,10 @@ namespace ChristmasTree
                 if (primaryHeld && !_activeLever.IsCompleted && playerCamera != null)
                 {
                     Vector3 pullTarget = playerCamera.transform.position + playerCamera.transform.forward * 2.2f;
-                    _activeLever.PullToward(pullTarget);
+                    if (_activeLever.TryGetComponent<NetworkLeverSync>(out NetworkLeverSync netLever) && netLever.IsSpawned)
+                        netLever.PullTowardNetworked(pullTarget);
+                    else
+                        _activeLever.PullToward(pullTarget);
                     CurrentPrompt = _activeLever.PromptText;
                     HasInteractTarget = true;
                     return;
@@ -259,9 +290,16 @@ namespace ChristmasTree
                 _aimIkPoint = hit.point;
                 if (primaryDown)
                 {
-                    GrabbableItem spawned = crate.SpawnForGrab();
-                    if (spawned != null)
-                        PickupItem(spawned);
+                    if (crate.IsSpawned)
+                    {
+                        crate.RequestSpawnForGrab(this);
+                    }
+                    else
+                    {
+                        GrabbableItem spawned = crate.SpawnForGrab();
+                        if (spawned != null)
+                            PickupItem(spawned);
+                    }
                 }
                 return;
             }
@@ -282,7 +320,10 @@ namespace ChristmasTree
                     else if (ChristmasAudio.Instance != null)
                         ChristmasAudio.Instance.PlayPickup();
 
-                    PickupItem(item);
+                    if (item.TryGetComponent<NetworkGrabbable>(out NetworkGrabbable netItem) && netItem.IsSpawned)
+                        netItem.RequestGrab(this);
+                    else
+                        PickupItem(item);
                 }
             }
         }
@@ -334,14 +375,25 @@ namespace ChristmasTree
                 || col.GetComponentInParent<GrabbableItem>() != null;
         }
 
+        public void CompleteNetworkedPickup(GrabbableItem item)
+        {
+            if (item == null || _heldItem == item)
+                return;
+            PickupItem(item);
+        }
+
         private void PickupItem(GrabbableItem item)
         {
             _heldItem = item;
             _grabbedAtTime = Time.time;
+            _holdDistanceAdjust = 0f;
             Collider[] playerCols = _activeRagdoll != null ? _activeRagdoll.RagdollColliders : null;
             _heldItem.BeginHold(holdPoint, playerCols);
             if (playerController != null)
+            {
                 playerController.SetCarrying(true);
+                playerController.SetHeldItemRadius(item.BoundingRadius);
+            }
             BuildGhostPreviewForHeld();
         }
 
@@ -495,11 +547,19 @@ namespace ChristmasTree
 
             _heldItem = null;
             if (playerController != null)
+            {
                 playerController.SetCarrying(false);
+                playerController.SetHeldItemRadius(0f);
+            }
+            _holdDistanceAdjust = 0f;
             ClearSocketVisuals();
+
+            bool isNet = item.TryGetComponent<NetworkGrabbable>(out NetworkGrabbable netItem) && netItem.IsSpawned;
 
             if (target != null && target.CanAccept(item))
             {
+                if (isNet)
+                    netItem.RequestAttachSocket(target);
                 item.AttachTo(target);
                 if (attachSparkleFx != null)
                 {
@@ -511,6 +571,8 @@ namespace ChristmasTree
             }
             else if (freeAttach && freeParent != null)
             {
+                if (isNet)
+                    netItem.RequestAttachFree(freeParent, freePos, freeRot);
                 item.AttachFreeToSurface(freeParent, freePos, freeRot);
                 if (attachSparkleFx != null)
                 {
@@ -523,7 +585,10 @@ namespace ChristmasTree
             else
             {
                 Vector3 dropVel = playerCamera != null ? playerCamera.transform.forward * 1.1f : Vector3.zero;
-                item.ReleaseLoose(dropVel, Vector3.zero);
+                if (isNet)
+                    netItem.RequestRelease(dropVel, Vector3.zero);
+                else
+                    item.ReleaseLoose(dropVel, Vector3.zero);
                 if (ChristmasAudio.Instance != null)
                     ChristmasAudio.Instance.PlayDrop();
             }
@@ -537,12 +602,20 @@ namespace ChristmasTree
             GrabbableItem item = _heldItem;
             _heldItem = null;
             if (playerController != null)
+            {
                 playerController.SetCarrying(false);
+                playerController.SetHeldItemRadius(0f);
+            }
+            _holdDistanceAdjust = 0f;
             ClearSocketVisuals();
 
             Vector3 dir = playerCamera != null ? playerCamera.transform.forward : transform.forward;
             Vector3 velocity = (dir + Vector3.up * 0.18f).normalized * item.ThrowForce;
-            item.ReleaseLoose(velocity, Random.insideUnitSphere * 4.5f);
+            Vector3 angVel = Random.insideUnitSphere * 4.5f;
+            if (item.TryGetComponent<NetworkGrabbable>(out NetworkGrabbable netItem) && netItem.IsSpawned)
+                netItem.RequestRelease(velocity, angVel);
+            else
+                item.ReleaseLoose(velocity, angVel);
 
             if (ChristmasAudio.Instance != null)
                 ChristmasAudio.Instance.PlayThrow();

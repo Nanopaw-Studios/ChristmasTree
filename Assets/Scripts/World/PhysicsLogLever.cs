@@ -18,7 +18,14 @@ namespace ChristmasTree
 
         public float Progress { get; private set; }
         public bool IsCompleted { get; private set; }
+        public bool IsNetworkClientProxy { get; set; }
         public Vector3 HandleWorldPosition => transform.TransformPoint(handleLocalOffset);
+
+        public void ForceCompletedVisual()
+        {
+            IsCompleted = true;
+            Progress = 1f;
+        }
 
         public string PromptText => IsCompleted
             ? "Log is Standing Upright"
@@ -76,7 +83,7 @@ namespace ChristmasTree
 
         private void FixedUpdate()
         {
-            if (hingeJoint == null)
+            if (IsNetworkClientProxy || hingeJoint == null)
                 return;
 
             Progress = Mathf.Clamp01(Mathf.InverseLerp(startAngle, targetAngle, hingeJoint.angle));

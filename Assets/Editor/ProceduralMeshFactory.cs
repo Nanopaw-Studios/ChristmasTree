@@ -286,6 +286,73 @@ namespace ChristmasTree.Editor
             return mesh;
         }
 
+        public static Mesh CreateDeformableSnowMesh(int resolution = 240, float size = 220f)
+        {
+            float half = size * 0.5f;
+            int vertCount = (resolution + 1) * (resolution + 1);
+            Vector3[] vertices = new Vector3[vertCount];
+            Vector2[] uvs = new Vector2[vertCount];
+            int[] triangles = new int[resolution * resolution * 6];
+
+            for (int z = 0; z <= resolution; z++)
+            {
+                float vz = (float)z / resolution;
+                float tz = vz * 2f - 1f;
+                float warpedZ = Mathf.Sign(tz) * Mathf.Lerp(Mathf.Abs(tz), tz * tz, 0.35f);
+                float pz = warpedZ * half;
+
+                for (int x = 0; x <= resolution; x++)
+                {
+                    float vx = (float)x / resolution;
+                    float tx = vx * 2f - 1f;
+                    float warpedX = Mathf.Sign(tx) * Mathf.Lerp(Mathf.Abs(tx), tx * tx, 0.35f);
+                    float px = warpedX * half;
+
+                    float dist = Mathf.Sqrt(px * px + pz * pz);
+                    float hillFactor = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(62f, 110f, dist));
+                    float ripple = Mathf.Sin(px * 0.08f) * Mathf.Cos(pz * 0.08f) * 2.2f
+                                 + Mathf.Sin((px + pz) * 0.05f) * 1.4f;
+                    float py = hillFactor * (3.5f + ripple);
+
+                    int idx = z * (resolution + 1) + x;
+                    vertices[idx] = new Vector3(px, py, pz);
+                    uvs[idx] = new Vector2(vx, vz);
+                }
+            }
+
+            int ti = 0;
+            for (int z = 0; z < resolution; z++)
+            {
+                for (int x = 0; x < resolution; x++)
+                {
+                    int i00 = z * (resolution + 1) + x;
+                    int i10 = i00 + 1;
+                    int i01 = i00 + (resolution + 1);
+                    int i11 = i01 + 1;
+
+                    triangles[ti++] = i00;
+                    triangles[ti++] = i01;
+                    triangles[ti++] = i11;
+
+                    triangles[ti++] = i00;
+                    triangles[ti++] = i11;
+                    triangles[ti++] = i10;
+                }
+            }
+
+            Mesh mesh = new Mesh
+            {
+                name = "DeformableSnowMesh",
+                indexFormat = UnityEngine.Rendering.IndexFormat.UInt32
+            };
+            mesh.vertices = vertices;
+            mesh.uv = uvs;
+            mesh.triangles = triangles;
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
         private static void AddConeTier(List<Vector3> verts, List<int> tris, List<Vector2> uvs, float yBot, float yTop, float radius, int sides)
         {
             Vector3 apex = new Vector3(0f, yTop, 0f);

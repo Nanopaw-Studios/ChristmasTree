@@ -39,8 +39,40 @@ namespace ChristmasTree
         private bool _isRagdolled;
         private float _airborneTime;
         private float _recoverTimer;
+        private bool _jumpedForNetwork;
+        private float _heldItemRadius;
+        private float _baseFov = 60f;
+        private Camera _cachedCam;
 
+        public void SetHeldItemRadius(float radius) => _heldItemRadius = Mathf.Max(0f, radius);
+
+        public bool IsRemoteProxy { get; set; }
         public bool IsRagdolled => _isRagdolled;
+        public float Yaw => _yaw;
+        public float Pitch => _pitch;
+        public bool IsGrounded => _isGrounded;
+        public bool IsCarrying => _isCarrying;
+        public float NormalizedSpeed
+        {
+            get
+            {
+                if (activeRagdoll == null || activeRagdoll.RagdollHips == null)
+                    return 0f;
+                Vector3 flatVel = activeRagdoll.RagdollHips.linearVelocity;
+                flatVel.y = 0f;
+                return Mathf.Clamp01(flatVel.magnitude / sprintSpeed);
+            }
+        }
+        public Camera PlayerCamera => cameraTransform != null ? cameraTransform.GetComponent<Camera>() : null;
+        public AudioListener PlayerAudioListener => cameraTransform != null ? cameraTransform.GetComponent<AudioListener>() : null;
+
+        public bool ConsumeJumpedForNetwork()
+        {
+            if (!_jumpedForNetwork)
+                return false;
+            _jumpedForNetwork = false;
+            return true;
+        }
 
         public float MouseSensitivity
         {
@@ -78,6 +110,9 @@ namespace ChristmasTree
 
         private void Start()
         {
+            _cachedCam = PlayerCamera;
+            if (_cachedCam != null)
+                _baseFov = _cachedCam.fieldOfView;
             UpdateRagdollShadowMode();
         }
 
@@ -123,6 +158,9 @@ namespace ChristmasTree
 
         private void Update()
         {
+            if (IsRemoteProxy)
+                return;
+
             if (!_controlsEnabled)
             {
                 _moveInput = Vector2.zero;
@@ -182,6 +220,9 @@ namespace ChristmasTree
 
         private void FixedUpdate()
         {
+            if (IsRemoteProxy)
+                return;
+
             if (activeRagdoll == null || activeRagdoll.RagdollHips == null)
                 return;
 
@@ -249,6 +290,7 @@ namespace ChristmasTree
                     hips.linearVelocity = v;
                     _jumpGraceUntil = Time.time + 0.25f;
                     _jumpedThisFrame = true;
+                    _jumpedForNetwork = true;
                 }
                 else
                 {
@@ -274,6 +316,7 @@ namespace ChristmasTree
                 _pendingBoostVy = 0f;
                 _jumpGraceUntil = Time.time + 0.25f;
                 _jumpedThisFrame = true;
+                _jumpedForNetwork = true;
                 jumpedOrBoosted = true;
             }
             else if (_controlsEnabled && _jumpQueued && _isGrounded)
@@ -281,6 +324,7 @@ namespace ChristmasTree
                 vy = Mathf.Sqrt(jumpHeight * 2f * 9.81f);
                 _jumpGraceUntil = Time.time + 0.25f;
                 _jumpedThisFrame = true;
+                _jumpedForNetwork = true;
                 jumpedOrBoosted = true;
             }
             _jumpQueued = false;
@@ -344,6 +388,9 @@ namespace ChristmasTree
 
         private void LateUpdate()
         {
+            if (IsRemoteProxy)
+                return;
+
             if (cameraPivot == null)
                 return;
 
@@ -371,9 +418,21 @@ namespace ChristmasTree
             if (cameraTransform != null)
             {
                 if (_thirdPerson)
-                    cameraTransform.localPosition = Vector3.Lerp(cameraTransform.localPosition, thirdPersonOffset, Time.deltaTime * 14f);
+                {
+                    float extraBack = _isCarrying ? Mathf.Clamp((_heldItemRadius - 0.8f) * 1.15f, 0f, 9.0f) : 0f;
+                    Vector3 desiredOffset = thirdPersonOffset + new Vector3(0f, extraBack * 0.25f, -extraBack);
+                    cameraTransform.localPosition = Vector3.Lerp(cameraTransform.localPosition, desiredOffset, Time.deltaTime * 10f);
+                }
                 else
+                {
                     cameraTransform.localPosition = firstPersonOffset;
+                }
+            }
+
+            if (_cachedCam != null)
+            {
+                float extraFov = (!_thirdPerson && _isCarrying) ? Mathf.Clamp((_heldItemRadius - 0.8f) * 2.2f, 0f, 12f) : 0f;
+                _cachedCam.fieldOfView = Mathf.Lerp(_cachedCam.fieldOfView, _baseFov + extraFov, Time.deltaTime * 8f);
             }
         }
     }

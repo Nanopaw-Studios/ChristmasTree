@@ -41,6 +41,13 @@ namespace ChristmasTree
             treeLights = lights;
         }
 
+        public void BindLocalPlayer(Camera cam, ElfPlayerController controller, PlayerGrabber grabber)
+        {
+            mainCamera = cam;
+            playerController = controller;
+            playerGrabber = grabber;
+        }
+
         private void Awake()
         {
             if (treeLights != null)
@@ -168,8 +175,11 @@ namespace ChristmasTree
 
             yield return new WaitForSeconds(0.6f);
 
-            if (ChristmasAudio.Instance != null)
-                ChristmasAudio.Instance.PlayFinaleMusic();
+            if (MusicManager.Instance == null || !MusicManager.Instance.PlayEndingMusic())
+            {
+                if (ChristmasAudio.Instance != null)
+                    ChristmasAudio.Instance.PlayFinaleMusic();
+            }
 
             if (snowfallParticles != null)
             {

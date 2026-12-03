@@ -39,6 +39,7 @@ namespace ChristmasTree
         private float _swayKick;
         private float _swayPhase;
         private Quaternion _visualBaseLocalRot = Quaternion.identity;
+        private Bounds _localBounds = new Bounds(Vector3.zero, Vector3.one * 0.5f);
 
         public string DisplayName => displayName;
         public ItemCategory Category => category;
@@ -49,6 +50,51 @@ namespace ChristmasTree
         public Transform VisualRoot => visualRoot != null ? visualRoot : transform;
         public ItemState State { get; private set; } = ItemState.Loose;
         public AttachSocket CurrentSocket => _currentSocket;
+        public float BoundingRadius => Mathf.Max(0.25f, _localBounds.extents.magnitude);
+        public float BottomExtent => Mathf.Max(0.15f, -_localBounds.min.y);
+
+        public Vector3 GetSmartHoldOffset(float userDistanceAdjust)
+        {
+            if (category == ItemCategory.Branch)
+                return new Vector3(0.65f, -0.45f, Mathf.Max(0.8f, 1.35f + userDistanceAdjust));
+
+            float clearZ = Mathf.Clamp(Mathf.Max(_localBounds.extents.z, BoundingRadius * 0.72f) + 1.15f, 1.35f, 5.2f) + userDistanceAdjust;
+            float clearY = -Mathf.Clamp(_localBounds.extents.y * 0.45f, 0.22f, 1.15f);
+            return new Vector3(holdOffset.x * 0.65f, clearY, Mathf.Max(0.85f, clearZ));
+        }
+
+        public Vector3 GetSmartHoldEuler()
+        {
+            if (category == ItemCategory.Branch)
+                return new Vector3(-12f, 6f, 0f);
+            return holdEulerOffset;
+        }
+
+        public Vector3 GetGripWorldPosition(Vector3 handOriginWorld)
+        {
+            if (category == ItemCategory.Branch)
+                return transform.TransformPoint(new Vector3(0f, 0f, 0.65f));
+
+            if (colliders != null)
+            {
+                Vector3 bestPoint = transform.position;
+                float bestDistSq = float.MaxValue;
+                for (int i = 0; i < colliders.Length; i++)
+                {
+                    if (colliders[i] == null || !colliders[i].enabled)
+                        continue;
+                    Vector3 p = colliders[i].ClosestPoint(handOriginWorld);
+                    float dSq = (p - handOriginWorld).sqrMagnitude;
+                    if (dSq < bestDistSq)
+                    {
+                        bestDistSq = dSq;
+                        bestPoint = p;
+                    }
+                }
+                return bestPoint;
+            }
+            return transform.position;
+        }
 
         public void Configure(
             string itemName,
@@ -100,7 +146,47 @@ namespace ChristmasTree
 
             _presentSettler = GetComponent<PresentSettler>();
             _swayPhase = Random.Range(0f, Mathf.PI * 2f);
+            ComputeLocalBounds();
             SetChildSocketsAvailable(false);
+        }
+
+        private void ComputeLocalBounds()
+        {
+            var meshFilters = GetComponentsInChildren<MeshFilter>(true);
+            Bounds b = new Bounds(Vector3.zero, Vector3.zero);
+            bool hasBounds = false;
+            Matrix4x4 invRoot = transform.worldToLocalMatrix;
+
+            for (int i = 0; i < meshFilters.Length; i++)
+            {
+                MeshFilter mf = meshFilters[i];
+                if (mf == null || mf.sharedMesh == null)
+                    continue;
+                if (mf.GetComponentInParent<AttachSocket>() != null && mf.gameObject.name.Contains("Indicator"))
+                    continue;
+
+                Bounds mb = mf.sharedMesh.bounds;
+                Matrix4x4 localMat = invRoot * mf.transform.localToWorldMatrix;
+                for (int sx = -1; sx <= 1; sx += 2)
+                for (int sy = -1; sy <= 1; sy += 2)
+                for (int sz = -1; sz <= 1; sz += 2)
+                {
+                    Vector3 corner = mb.center + Vector3.Scale(mb.extents, new Vector3(sx, sy, sz));
+                    Vector3 localPt = localMat.MultiplyPoint3x4(corner);
+                    if (!hasBounds)
+                    {
+                        b = new Bounds(localPt, Vector3.zero);
+                        hasBounds = true;
+                    }
+                    else
+                    {
+                        b.Encapsulate(localPt);
+                    }
+                }
+            }
+
+            if (hasBounds)
+                _localBounds = b;
         }
 
         private void OnEnable()
@@ -171,15 +257,16 @@ namespace ChristmasTree
             if (State != ItemState.Held || rb == null)
                 return;
 
+            float sizeFactor = Mathf.Clamp(1.0f / (1.0f + BoundingRadius * 0.14f), 0.35f, 1.0f);
             Vector3 delta = targetWorldPos - rb.position;
-            rb.linearVelocity = Vector3.ClampMagnitude(delta * 18f, 22f);
+            rb.linearVelocity = Vector3.ClampMagnitude(delta * (18f * sizeFactor), 22f);
 
             Quaternion rotDelta = targetWorldRot * Quaternion.Inverse(rb.rotation);
             rotDelta.ToAngleAxis(out float angle, out Vector3 axis);
             if (angle > 180f)
                 angle -= 360f;
             if (Mathf.Abs(angle) > 0.4f && axis.sqrMagnitude > 0.0001f)
-                rb.angularVelocity = Vector3.ClampMagnitude(axis.normalized * (angle * Mathf.Deg2Rad * 14f), 20f);
+                rb.angularVelocity = Vector3.ClampMagnitude(axis.normalized * (angle * Mathf.Deg2Rad * 14f * sizeFactor), 18f);
             else
                 rb.angularVelocity *= 0.3f;
         }

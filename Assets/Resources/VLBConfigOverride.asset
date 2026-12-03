@@ -17,11 +17,11 @@ MonoBehaviour:
   geometryTag: Untagged
   geometryRenderQueue: 3000
   geometryRenderQueueHD: 3000
-  m_RenderPipeline: 1
+  m_RenderPipeline: 0
   m_RenderingMode: 2
   ditheringFactor: 0.09
   useLightColorTemperature: 1
-  sharedMeshSides: 24
+  sharedMeshSides: 12
   sharedMeshSegments: 5
   hdBeamsCameraBlendingDistance: 0.5
   urpDepthCameraScriptableRendererIndex: -1

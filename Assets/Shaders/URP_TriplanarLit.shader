@@ -38,6 +38,9 @@ Shader "Universal Render Pipeline/Custom/TriplanarLit"
             Name "ForwardLit"
             Tags { "LightMode" = "UniversalForward" }
 
+            ZWrite On
+            ZTest LEqual
+
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
@@ -302,7 +305,8 @@ Shader "Universal Render Pipeline/Custom/TriplanarLit"
             Tags { "LightMode" = "DepthOnly" }
 
             ZWrite On
-            ColorMask R
+            ZTest LEqual
+            ColorMask 0
 
             HLSLPROGRAM
             #pragma vertex DepthOnlyVertex
@@ -335,6 +339,52 @@ Shader "Universal Render Pipeline/Custom/TriplanarLit"
             half4 DepthOnlyFragment(Varyings input) : SV_Target
             {
                 return 0;
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "DepthNormals"
+            Tags { "LightMode" = "DepthNormals" }
+
+            ZWrite On
+            ZTest LEqual
+
+            HLSLPROGRAM
+            #pragma vertex DepthNormalsVertex
+            #pragma fragment DepthNormalsFragment
+            #pragma multi_compile_instancing
+
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+
+            struct Attributes
+            {
+                float4 positionOS : POSITION;
+                float3 normalOS : NORMAL;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                float3 normalWS : TEXCOORD0;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            Varyings DepthNormalsVertex(Attributes input)
+            {
+                Varyings output;
+                UNITY_SETUP_INSTANCE_ID(input);
+                UNITY_TRANSFER_INSTANCE_ID(input, output);
+                output.positionCS = TransformObjectToHClip(input.positionOS.xyz);
+                output.normalWS = TransformObjectToWorldNormal(input.normalOS);
+                return output;
+            }
+
+            half4 DepthNormalsFragment(Varyings input) : SV_Target
+            {
+                return half4(NormalizeNormalPerPixel(input.normalWS), 0.0);
             }
             ENDHLSL
         }

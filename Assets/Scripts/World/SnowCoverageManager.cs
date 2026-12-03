@@ -35,6 +35,8 @@ namespace ChristmasTree
         private Material _trailStampMat;
         private TreeStateTracker _treeState;
         private ShiftManager _shiftManager;
+        private Mesh _cutGroundMesh;
+        private Mesh _cutSnowMesh;
 
         private readonly Vector4[] _clearerBuffer = new Vector4[MaxDynamicClearers];
         private readonly Vector4[] _stampBuffer = new Vector4[MaxTrailStamps];
@@ -76,6 +78,7 @@ namespace ChristmasTree
             if (_shiftManager != null)
                 _shiftManager.OnWakeUpTriggered += HandleShiftWakeUp;
 
+            ApplyExclusionMeshCutouts();
             BakeStaticOcclusion();
             PushGlobalBoundsAndExclusions();
         }
@@ -89,6 +92,7 @@ namespace ChristmasTree
 
             Shader.SetGlobalFloat(SnowOcclusionReadyId, 0f);
             Shader.SetGlobalInt(SnowDynamicClearerCountId, 0);
+            Shader.SetGlobalInt(SnowExcludeBoxCountId, 0);
 
             ReleaseRT(ref _occlusionRT);
             ReleaseRT(ref _trailRT);
@@ -96,6 +100,8 @@ namespace ChristmasTree
 
             if (_heightCaptureMat != null) Destroy(_heightCaptureMat);
             if (_trailStampMat != null) Destroy(_trailStampMat);
+            if (_cutGroundMesh != null) Destroy(_cutGroundMesh);
+            if (_cutSnowMesh != null) Destroy(_cutSnowMesh);
         }
 
         private void HandleTreeStateChanged()
@@ -118,6 +124,105 @@ namespace ChristmasTree
             _trailStampMat.SetFloat(RefillAmountId, Mathf.Clamp01(amount));
             Graphics.Blit(_trailRT, _trailTempRT, _trailStampMat);
             Graphics.Blit(_trailTempRT, _trailRT);
+        }
+
+        [ContextMenu("Apply Exclusion Mesh Cutouts")]
+        public void ApplyExclusionMeshCutouts()
+        {
+            var activeBoxes = CollectActiveExclusionBounds();
+            if (activeBoxes.Count == 0)
+                return;
+
+            GameObject snowGround = GameObject.Find("SnowGround");
+            if (snowGround != null && snowGround.TryGetComponent<MeshFilter>(out MeshFilter groundMf) && groundMf.sharedMesh != null)
+            {
+                Mesh source = groundMf.sharedMesh;
+                if (source.isReadable)
+                {
+                    if (_cutGroundMesh != null) Destroy(_cutGroundMesh);
+                    _cutGroundMesh = CutMeshOutsideBounds(source, snowGround.transform, activeBoxes, "SnowGround_Cut");
+                    groundMf.sharedMesh = _cutGroundMesh;
+                    if (snowGround.TryGetComponent<MeshCollider>(out MeshCollider mc))
+                        mc.sharedMesh = _cutGroundMesh;
+                }
+            }
+
+            GameObject snowMesh = GameObject.Find("SnowMesh");
+            if (snowMesh != null && snowMesh.TryGetComponent<MeshFilter>(out MeshFilter snowMf) && snowMf.sharedMesh != null)
+            {
+                Mesh source = snowMf.sharedMesh;
+                if (source.isReadable)
+                {
+                    if (_cutSnowMesh != null) Destroy(_cutSnowMesh);
+                    _cutSnowMesh = CutMeshOutsideBounds(source, snowMesh.transform, activeBoxes, "SnowMesh_Cut");
+                    snowMf.sharedMesh = _cutSnowMesh;
+                }
+            }
+        }
+
+        private List<Bounds> CollectActiveExclusionBounds()
+        {
+            var result = new List<Bounds>();
+            if (indoorExclusionZones == null)
+                return result;
+
+            for (int i = 0; i < indoorExclusionZones.Length; i++)
+            {
+                BoxCollider box = indoorExclusionZones[i];
+                if (box != null && box.enabled && box.gameObject.activeInHierarchy)
+                    result.Add(box.bounds);
+            }
+            return result;
+        }
+
+        private static Mesh CutMeshOutsideBounds(Mesh source, Transform meshTransform, List<Bounds> boxes, string cutName)
+        {
+            Vector3[] verts = source.vertices;
+            int[] tris = source.triangles;
+            var keptTris = new List<int>(tris.Length);
+
+            for (int i = 0; i < tris.Length; i += 3)
+            {
+                int i0 = tris[i];
+                int i1 = tris[i + 1];
+                int i2 = tris[i + 2];
+
+                Vector3 w0 = meshTransform.TransformPoint(verts[i0]);
+                Vector3 w1 = meshTransform.TransformPoint(verts[i1]);
+                Vector3 w2 = meshTransform.TransformPoint(verts[i2]);
+                Vector3 center = (w0 + w1 + w2) / 3f;
+
+                bool inside = IsPointInsideAnyBox(center, boxes)
+                    || (IsPointInsideAnyBox(w0, boxes) && IsPointInsideAnyBox(w1, boxes) && IsPointInsideAnyBox(w2, boxes));
+
+                if (!inside)
+                {
+                    keptTris.Add(i0);
+                    keptTris.Add(i1);
+                    keptTris.Add(i2);
+                }
+            }
+
+            Mesh cut = Instantiate(source);
+            cut.name = cutName;
+            cut.triangles = keptTris.ToArray();
+            cut.RecalculateBounds();
+            return cut;
+        }
+
+        private static bool IsPointInsideAnyBox(Vector3 worldPos, List<Bounds> boxes)
+        {
+            for (int i = 0; i < boxes.Count; i++)
+            {
+                Bounds b = boxes[i];
+                if (worldPos.x >= b.min.x && worldPos.x <= b.max.x &&
+                    worldPos.y >= b.min.y - 1.0f && worldPos.y <= b.max.y + 1.0f &&
+                    worldPos.z >= b.min.z && worldPos.z <= b.max.z)
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private void InitializeResources()

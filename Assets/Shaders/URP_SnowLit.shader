@@ -132,6 +132,23 @@ Shader "Universal Render Pipeline/Custom/SnowLit"
         return openSum / 9.0;
     }
 
+    bool IsInsideExclusionBox(float3 posWS)
+    {
+        int boxCount = min(_SnowExcludeBoxCount, 8);
+        for (int b = 0; b < boxCount; b++)
+        {
+            float3 bMin = _SnowExcludeMin[b].xyz;
+            float3 bMax = _SnowExcludeMax[b].xyz;
+            if (posWS.x >= bMin.x && posWS.x <= bMax.x &&
+                posWS.y >= bMin.y - 1.0 && posWS.y <= bMax.y + 1.0 &&
+                posWS.z >= bMin.z && posWS.z <= bMax.z)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     float EvaluateSnowDisplacement(float3 posWS, out float snowMask, out float clearFactor)
     {
         float2 occUV = (posWS.xz - _SnowBoundsMinMax.xy) * _SnowBoundsMinMax.zw;
@@ -324,6 +341,8 @@ Shader "Universal Render Pipeline/Custom/SnowLit"
                 UNITY_SETUP_INSTANCE_ID(input);
 
                 float3 posWS = input.positionWS;
+                if (IsInsideExclusionBox(posWS))
+                    clip(-1);
                 float3 normalWS = normalize(input.normalWS);
                 half3 w = TriplanarWeights(normalWS, _TriplanarSharpness);
 
@@ -399,6 +418,7 @@ Shader "Universal Render Pipeline/Custom/SnowLit"
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
+                float3 positionWS : TEXCOORD0;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -411,6 +431,7 @@ Shader "Universal Render Pipeline/Custom/SnowLit"
                 float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
                 float m, c;
                 positionWS.y += EvaluateSnowDisplacement(positionWS, m, c);
+                output.positionWS = positionWS;
                 float3 normalWS = TransformObjectToWorldNormal(input.normalOS);
                 output.positionCS = TransformWorldToHClip(ApplyShadowBias(positionWS, normalWS, _LightDirection));
                 return output;
@@ -418,6 +439,8 @@ Shader "Universal Render Pipeline/Custom/SnowLit"
 
             half4 ShadowPassFragment(Varyings input) : SV_Target
             {
+                if (IsInsideExclusionBox(input.positionWS))
+                    clip(-1);
                 return 0;
             }
             ENDHLSL
@@ -446,6 +469,7 @@ Shader "Universal Render Pipeline/Custom/SnowLit"
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
+                float3 positionWS : TEXCOORD0;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -458,12 +482,15 @@ Shader "Universal Render Pipeline/Custom/SnowLit"
                 float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
                 float m, c;
                 positionWS.y += EvaluateSnowDisplacement(positionWS, m, c);
+                output.positionWS = positionWS;
                 output.positionCS = TransformWorldToHClip(positionWS);
                 return output;
             }
 
             half4 DepthOnlyFragment(Varyings input) : SV_Target
             {
+                if (IsInsideExclusionBox(input.positionWS))
+                    clip(-1);
                 return 0;
             }
             ENDHLSL
@@ -493,6 +520,7 @@ Shader "Universal Render Pipeline/Custom/SnowLit"
             {
                 float4 positionCS : SV_POSITION;
                 float3 normalWS : TEXCOORD0;
+                float3 positionWS : TEXCOORD1;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -505,6 +533,7 @@ Shader "Universal Render Pipeline/Custom/SnowLit"
                 float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
                 float m, c;
                 positionWS.y += EvaluateSnowDisplacement(positionWS, m, c);
+                output.positionWS = positionWS;
                 output.positionCS = TransformWorldToHClip(positionWS);
                 output.normalWS = TransformObjectToWorldNormal(input.normalOS);
                 return output;
@@ -512,6 +541,8 @@ Shader "Universal Render Pipeline/Custom/SnowLit"
 
             half4 DepthNormalsFragment(Varyings input) : SV_Target
             {
+                if (IsInsideExclusionBox(input.positionWS))
+                    clip(-1);
                 return half4(NormalizeNormalPerPixel(input.normalWS), 0.0);
             }
             ENDHLSL

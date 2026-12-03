@@ -93,6 +93,7 @@ namespace ChristmasTree.Editor
                 groundMat.shader = triplanar;
                 groundMat.SetColor("_BaseColor", new Color(0.36f, 0.33f, 0.30f, 1f));
                 groundMat.SetFloat("_TopBlend", 0f);
+                groundMat.SetFloat("_ClipSnowExclusions", 1f);
                 groundMat.SetFloat("_TriplanarScale", 0.22f);
                 groundMat.SetFloat("_Smoothness", 0.16f);
                 EditorUtility.SetDirty(groundMat);

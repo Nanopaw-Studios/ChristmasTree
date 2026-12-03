@@ -19,6 +19,7 @@ Shader "Universal Render Pipeline/Custom/TriplanarLit"
         _TriplanarScale ("Triplanar Scale", Float) = 0.5
         _TriplanarSharpness ("Blend Sharpness", Range(1, 16)) = 4.0
         [Toggle] _ObjectSpace ("Use Object Space (Moving Objects)", Float) = 0.0
+        [Toggle] _ClipSnowExclusions ("Clip Inside Snow Exclusions", Float) = 0.0
         _Smoothness ("Smoothness", Range(0, 1)) = 0.25
         _Metallic ("Metallic", Range(0, 1)) = 0.0
         [HDR] _EmissionColor ("Emission Color", Color) = (0, 0, 0, 1)
@@ -32,6 +33,32 @@ Shader "Universal Render Pipeline/Custom/TriplanarLit"
             "RenderPipeline" = "UniversalPipeline"
             "Queue" = "Geometry"
         }
+
+        HLSLINCLUDE
+        int _SnowExcludeBoxCount;
+        float4 _SnowExcludeMin[8];
+        float4 _SnowExcludeMax[8];
+        float _ClipSnowExclusions;
+
+        bool IsInsideSnowExclusion(float3 posWS)
+        {
+            if (_ClipSnowExclusions < 0.5)
+                return false;
+            int boxCount = min(_SnowExcludeBoxCount, 8);
+            for (int b = 0; b < boxCount; b++)
+            {
+                float3 bMin = _SnowExcludeMin[b].xyz;
+                float3 bMax = _SnowExcludeMax[b].xyz;
+                if (posWS.x >= bMin.x && posWS.x <= bMax.x &&
+                    posWS.y >= bMin.y - 1.0 && posWS.y <= bMax.y + 1.0 &&
+                    posWS.z >= bMin.z && posWS.z <= bMax.z)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+        ENDHLSL
 
         Pass
         {
@@ -197,6 +224,8 @@ Shader "Universal Render Pipeline/Custom/TriplanarLit"
             half4 frag(Varyings input) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(input);
+                if (IsInsideSnowExclusion(input.positionWS))
+                    clip(-1);
 
                 float3 normalWS = normalize(input.normalWS);
                 float3 samplePos = _ObjectSpace > 0.5 ? input.positionOS : input.positionWS;
@@ -277,6 +306,7 @@ Shader "Universal Render Pipeline/Custom/TriplanarLit"
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
+                float3 positionWS : TEXCOORD0;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -287,6 +317,7 @@ Shader "Universal Render Pipeline/Custom/TriplanarLit"
                 UNITY_TRANSFER_INSTANCE_ID(input, output);
 
                 float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
+                output.positionWS = positionWS;
                 float3 normalWS = TransformObjectToWorldNormal(input.normalOS);
                 output.positionCS = TransformWorldToHClip(ApplyShadowBias(positionWS, normalWS, _LightDirection));
                 return output;
@@ -294,6 +325,8 @@ Shader "Universal Render Pipeline/Custom/TriplanarLit"
 
             half4 ShadowPassFragment(Varyings input) : SV_Target
             {
+                if (IsInsideSnowExclusion(input.positionWS))
+                    clip(-1);
                 return 0;
             }
             ENDHLSL
@@ -324,6 +357,7 @@ Shader "Universal Render Pipeline/Custom/TriplanarLit"
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
+                float3 positionWS : TEXCOORD0;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -332,12 +366,16 @@ Shader "Universal Render Pipeline/Custom/TriplanarLit"
                 Varyings output;
                 UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_TRANSFER_INSTANCE_ID(input, output);
-                output.positionCS = TransformObjectToHClip(input.positionOS.xyz);
+                float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
+                output.positionWS = positionWS;
+                output.positionCS = TransformWorldToHClip(positionWS);
                 return output;
             }
 
             half4 DepthOnlyFragment(Varyings input) : SV_Target
             {
+                if (IsInsideSnowExclusion(input.positionWS))
+                    clip(-1);
                 return 0;
             }
             ENDHLSL
@@ -369,6 +407,7 @@ Shader "Universal Render Pipeline/Custom/TriplanarLit"
             {
                 float4 positionCS : SV_POSITION;
                 float3 normalWS : TEXCOORD0;
+                float3 positionWS : TEXCOORD1;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -377,13 +416,17 @@ Shader "Universal Render Pipeline/Custom/TriplanarLit"
                 Varyings output;
                 UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_TRANSFER_INSTANCE_ID(input, output);
-                output.positionCS = TransformObjectToHClip(input.positionOS.xyz);
+                float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
+                output.positionWS = positionWS;
+                output.positionCS = TransformWorldToHClip(positionWS);
                 output.normalWS = TransformObjectToWorldNormal(input.normalOS);
                 return output;
             }
 
             half4 DepthNormalsFragment(Varyings input) : SV_Target
             {
+                if (IsInsideSnowExclusion(input.positionWS))
+                    clip(-1);
                 return half4(NormalizeNormalPerPixel(input.normalWS), 0.0);
             }
             ENDHLSL

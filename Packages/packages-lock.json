@@ -190,6 +190,13 @@
         "com.unity.modules.physics": "1.0.0"
       }
     },
+    "digital.dream.csgbrush": {
+      "version": "https://github.com/jaroslavstehlik/csg-brush.git",
+      "depth": 0,
+      "source": "git",
+      "dependencies": {},
+      "hash": "15529d8808f77cc169452270277086bc6e9416aa"
+    },
     "com.unity.modules.accessibility": {
       "version": "1.0.0",
       "depth": 0,

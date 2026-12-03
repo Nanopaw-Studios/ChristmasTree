@@ -35,6 +35,32 @@ namespace ChristmasTree
         private Vector3 _freeAttachPos;
         private Quaternion _freeAttachRot;
         private float _holdDistanceAdjust;
+        private bool _sleepLocked;
+        private float _fatigueInteractionDelay;
+        private float _nextInteractAllowedTime;
+
+        public void SetSleepLocked(bool locked)
+        {
+            _sleepLocked = locked;
+            if (locked)
+            {
+                DropHeldIfAny();
+                _activeLever = null;
+                if (_activeHoldTarget != null)
+                {
+                    _activeHoldTarget.OnHoldCancelled();
+                    _activeHoldTarget = null;
+                    _holdElapsed = 0f;
+                }
+                CurrentPrompt = string.Empty;
+                HasInteractTarget = false;
+            }
+        }
+
+        public void SetFatigueInteractionDelay(float delay)
+        {
+            _fatigueInteractionDelay = Mathf.Max(0f, delay);
+        }
 
         public bool IsRemoteProxy { get; set; }
         public string CurrentPrompt { get; private set; }
@@ -126,7 +152,7 @@ namespace ChristmasTree
 
         private void Update()
         {
-            if (IsRemoteProxy)
+            if (IsRemoteProxy || _sleepLocked)
                 return;
 
             if (playerController != null && !playerController.ControlsEnabled)
@@ -145,8 +171,11 @@ namespace ChristmasTree
             Mouse mouse = Mouse.current;
             Keyboard kb = Keyboard.current;
 
-            bool primaryDown = (mouse != null && mouse.leftButton.wasPressedThisFrame)
-                            || (kb != null && kb.eKey.wasPressedThisFrame);
+            bool primaryDown = ((mouse != null && mouse.leftButton.wasPressedThisFrame)
+                            || (kb != null && kb.eKey.wasPressedThisFrame))
+                            && Time.time >= _nextInteractAllowedTime;
+            if (primaryDown && _fatigueInteractionDelay > 0f)
+                _nextInteractAllowedTime = Time.time + _fatigueInteractionDelay;
             bool primaryHeld = (mouse != null && mouse.leftButton.isPressed)
                             || (kb != null && kb.eKey.isPressed);
             bool primaryUp = (mouse != null && mouse.leftButton.wasReleasedThisFrame)

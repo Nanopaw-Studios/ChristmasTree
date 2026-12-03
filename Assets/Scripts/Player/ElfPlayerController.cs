@@ -43,8 +43,61 @@ namespace ChristmasTree
         private float _heldItemRadius;
         private float _baseFov = 60f;
         private Camera _cachedCam;
+        private bool _sleepLocked;
+        private Transform _sleepCamTarget;
+        private Vector3 _sleepCamWorldPos;
+        private float _fatigueSpeedMultiplier = 1f;
+        private float _fatigueSwayAmplitude;
+
+        public bool IsSleepLocked => _sleepLocked;
 
         public void SetHeldItemRadius(float radius) => _heldItemRadius = Mathf.Max(0f, radius);
+
+        public void SetFatigueEffects(float speedMultiplier, float swayAmplitude)
+        {
+            _fatigueSpeedMultiplier = Mathf.Clamp(speedMultiplier, 0.35f, 1.25f);
+            _fatigueSwayAmplitude = Mathf.Max(0f, swayAmplitude);
+        }
+
+        public void SetSleepLocked(bool locked, Transform sleepCamTarget = null, Vector3 sleepCamPos = default)
+        {
+            _sleepLocked = locked;
+            _sleepCamTarget = sleepCamTarget;
+            _sleepCamWorldPos = sleepCamPos;
+            if (locked)
+            {
+                _moveInput = Vector2.zero;
+                _sprintHeld = false;
+                _jumpQueued = false;
+                _pendingBoostVy = 0f;
+                _activeLadder = null;
+                if (activeRagdoll != null)
+                    activeRagdoll.SetFirstPersonShadowsOnly(false);
+            }
+            else
+            {
+                UpdateRagdollShadowMode();
+            }
+        }
+
+        public void ForceWakeStandingPose(Vector3 standPos, float wakeYaw)
+        {
+            _yaw = wakeYaw;
+            _pitch = 0f;
+            _isRagdolled = false;
+            _airborneTime = 0f;
+            _recoverTimer = 0f;
+            _jumpQueued = false;
+            _pendingBoostVy = 0f;
+            if (activeRagdoll != null && activeRagdoll.RagdollHips != null)
+            {
+                activeRagdoll.RagdollHips.position = standPos;
+                activeRagdoll.RagdollHips.linearVelocity = Vector3.zero;
+                activeRagdoll.RagdollHips.angularVelocity = Vector3.zero;
+                activeRagdoll.SetRagdollLimp(false, wakeYaw);
+                activeRagdoll.SyncCloneToRagdoll(wakeYaw);
+            }
+        }
 
         public bool IsRemoteProxy { get; set; }
         public bool IsRagdolled => _isRagdolled;
@@ -161,7 +214,7 @@ namespace ChristmasTree
             if (IsRemoteProxy)
                 return;
 
-            if (!_controlsEnabled)
+            if (_sleepLocked || !_controlsEnabled)
             {
                 _moveInput = Vector2.zero;
                 _sprintHeld = false;
@@ -221,6 +274,9 @@ namespace ChristmasTree
         private void FixedUpdate()
         {
             if (IsRemoteProxy)
+                return;
+
+            if (_sleepLocked)
                 return;
 
             if (activeRagdoll == null || activeRagdoll.RagdollHips == null)
@@ -303,7 +359,7 @@ namespace ChristmasTree
                 }
             }
 
-            float speed = _sprintHeld ? sprintSpeed : walkSpeed;
+            float speed = (_sprintHeld ? sprintSpeed : walkSpeed) * _fatigueSpeedMultiplier;
             Vector3 targetHoriz = _controlsEnabled ? (fwd * _moveInput.y + right * _moveInput.x) * speed : Vector3.zero;
             Vector3 currentVel = hips.linearVelocity;
             Vector3 newHoriz = Vector3.Lerp(new Vector3(currentVel.x, 0f, currentVel.z), targetHoriz, Time.fixedDeltaTime * 22f);
@@ -394,6 +450,24 @@ namespace ChristmasTree
             if (cameraPivot == null)
                 return;
 
+            if (_sleepLocked)
+            {
+                cameraPivot.position = Vector3.Lerp(cameraPivot.position, _sleepCamWorldPos, Time.deltaTime * 5f);
+                Vector3 lookTarget = _sleepCamTarget != null ? _sleepCamTarget.position + Vector3.up * 0.4f : transform.position;
+                Vector3 dir = lookTarget - cameraPivot.position;
+                if (dir.sqrMagnitude > 0.01f)
+                {
+                    Quaternion targetRot = Quaternion.LookRotation(dir.normalized, Vector3.up);
+                    cameraPivot.rotation = Quaternion.Slerp(cameraPivot.rotation, targetRot, Time.deltaTime * 5f);
+                }
+                if (cameraTransform != null)
+                {
+                    cameraTransform.localPosition = Vector3.Lerp(cameraTransform.localPosition, Vector3.zero, Time.deltaTime * 8f);
+                    cameraTransform.localRotation = Quaternion.identity;
+                }
+                return;
+            }
+
             Vector3 shake = Vector3.zero;
             if (_shakeAmplitude > 0.001f)
             {
@@ -401,6 +475,13 @@ namespace ChristmasTree
                 shake = new Vector3(
                     Mathf.Sin(Time.time * 48f) * _shakeAmplitude * 0.22f,
                     Mathf.Cos(Time.time * 55f) * _shakeAmplitude * 0.22f,
+                    0f);
+            }
+            if (_fatigueSwayAmplitude > 0.001f)
+            {
+                shake += new Vector3(
+                    Mathf.Sin(Time.time * 1.4f) * _fatigueSwayAmplitude * 0.08f,
+                    Mathf.Cos(Time.time * 2.1f) * _fatigueSwayAmplitude * 0.06f,
                     0f);
             }
 

@@ -1,0 +1,167 @@
+using FishNet.Connection;
+using FishNet.Object;
+using FishNet.Object.Synchronizing;
+using FishNet.Transporting;
+using UnityEngine;
+
+namespace ChristmasTree.Shifts
+{
+    public class BedInteractable : NetworkBehaviour, IClickInteractable
+    {
+        [Header("Placement")]
+        [SerializeField] private Transform sleepAnchor;
+        [SerializeField] private Transform wakeStandAnchor;
+        [SerializeField] private Vector3 sleepPositionOffset = new Vector3(0f, 0.72f, 0f);
+        [SerializeField] private Vector3 sleepEulerOffset = new Vector3(90f, 0f, 0f);
+        [SerializeField] private Vector3 sleepCameraLocalOffset = new Vector3(1.6f, 1.85f, -2.1f);
+        [SerializeField] private int assignedOwnerClientId = -1;
+
+        private Collider[] _bedColliders;
+
+        private static readonly SyncTypeSettings OccupantSyncSettings = new SyncTypeSettings(
+            WritePermission.ServerOnly,
+            ReadPermission.Observers,
+            0f,
+            Channel.Reliable);
+
+        public readonly SyncVar<int> OccupantClientId = new SyncVar<int>(OccupantSyncSettings);
+
+        public Collider[] BedColliders => _bedColliders;
+        public bool IsOccupied => OccupantClientId.Value >= 0;
+        public bool CanInteract => true;
+
+        public Vector3 SleepWorldPosition => sleepAnchor != null
+            ? sleepAnchor.position
+            : transform.TransformPoint(sleepPositionOffset);
+
+        public Quaternion SleepWorldRotation => sleepAnchor != null
+            ? sleepAnchor.rotation
+            : transform.rotation * Quaternion.Euler(sleepEulerOffset);
+
+        public Vector3 WakeStandWorldPosition => wakeStandAnchor != null
+            ? wakeStandAnchor.position
+            : transform.position + transform.right * 1.65f + Vector3.up * 0.9f;
+
+        public Quaternion WakeStandWorldRotation => wakeStandAnchor != null
+            ? wakeStandAnchor.rotation
+            : transform.rotation;
+
+        public Vector3 SleepCameraWorldPosition => sleepAnchor != null
+            ? sleepAnchor.TransformPoint(sleepCameraLocalOffset)
+            : transform.TransformPoint(sleepPositionOffset + sleepCameraLocalOffset);
+
+        public string PromptText
+        {
+            get
+            {
+                if (IsOccupied)
+                    return "Bed Occupied";
+                if (ShiftManager.Instance != null && ShiftManager.Instance.CanPlayerSleep)
+                    return "Click [LMB / E] Sleep in Bed";
+                if (ShiftManager.Instance != null && ShiftManager.Instance.QuartersLocked)
+                    return "Quarters Locked";
+                return "Bed — Sleep available at 8:00 PM";
+            }
+        }
+
+        public void Configure(Transform sleepPoint, Transform wakePoint)
+        {
+            sleepAnchor = sleepPoint;
+            wakeStandAnchor = wakePoint;
+        }
+
+        private void Awake()
+        {
+            _bedColliders = GetComponentsInChildren<Collider>(true);
+            OccupantClientId.Value = -1;
+        }
+
+        public override void OnStartServer()
+        {
+            base.OnStartServer();
+            OccupantClientId.Value = -1;
+            if (ServerManager != null)
+                ServerManager.OnRemoteConnectionState += HandleRemoteConnectionState;
+        }
+
+        public override void OnStopServer()
+        {
+            base.OnStopServer();
+            if (ServerManager != null)
+                ServerManager.OnRemoteConnectionState -= HandleRemoteConnectionState;
+        }
+
+        private void HandleRemoteConnectionState(NetworkConnection conn, RemoteConnectionStateArgs args)
+        {
+            if (args.ConnectionState == RemoteConnectionState.Stopped && OccupantClientId.Value == conn.ClientId)
+                OccupantClientId.Value = -1;
+        }
+
+        public bool CanBeClaimedBy(int clientId)
+        {
+            if (IsOccupied && OccupantClientId.Value != clientId)
+                return false;
+            if (assignedOwnerClientId >= 0 && assignedOwnerClientId != clientId)
+                return false;
+            return true;
+        }
+
+        public void ServerSetOccupant(int clientId)
+        {
+            if (IsSpawned && !IsServerInitialized)
+                return;
+            OccupantClientId.Value = clientId;
+        }
+
+        public void ServerClearOccupant()
+        {
+            if (IsSpawned && !IsServerInitialized)
+                return;
+            OccupantClientId.Value = -1;
+        }
+
+        public void OnInteract()
+        {
+            if (ShiftManager.Instance == null || !ShiftManager.Instance.CanPlayerSleep)
+            {
+                if (ChristmasAudio.Instance != null)
+                    ChristmasAudio.Instance.PlaySwitchLocked();
+                var hud = FindAnyObjectByType<PrototypeHUD>();
+                if (hud != null)
+                {
+                    string msg = ShiftManager.Instance != null && ShiftManager.Instance.QuartersLocked
+                        ? "Quarters are locked until morning!"
+                        : "You can only sleep during Bedtime (8:00 PM)!";
+                    hud.ShowToast(msg, 2.2f);
+                }
+                return;
+            }
+
+            if (IsOccupied)
+            {
+                if (ChristmasAudio.Instance != null)
+                    ChristmasAudio.Instance.PlaySwitchLocked();
+                var hud = FindAnyObjectByType<PrototypeHUD>();
+                if (hud != null)
+                    hud.ShowToast("This bed is already occupied!", 2.0f);
+                return;
+            }
+
+            PlayerSleepController localSleeper = FindLocalSleeper();
+            if (localSleeper != null)
+                localSleeper.RequestSleepInBed(this);
+        }
+
+        private static PlayerSleepController FindLocalSleeper()
+        {
+            var sleepers = FindObjectsByType<PlayerSleepController>();
+            for (int i = 0; i < sleepers.Length; i++)
+            {
+                PlayerSleepController s = sleepers[i];
+                if (s != null && (!s.IsSpawned || s.IsOwner))
+                    return s;
+            }
+            return null;
+        }
+    }
+}

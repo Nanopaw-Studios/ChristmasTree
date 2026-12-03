@@ -24,6 +24,11 @@ namespace ChristmasTree
         private AudioClip _switchLocked;
         private AudioClip _rippleChime;
         private AudioClip _finaleMusic;
+        private AudioClip _bedtimeWarning;
+        private AudioClip _countdownTick;
+        private AudioClip _quartersLocked;
+        private AudioClip _wakeUpChime;
+        private AudioClip _tiredBreath;
 
         private float _masterVolume = 0.85f;
         public float MasterVolume
@@ -150,6 +155,31 @@ namespace ChristmasTree
             });
 
             _finaleMusic = BuildFinaleMusicClip();
+
+            _bedtimeWarning = CreateTone("SFX_BedtimeWarning", 0.65f, t =>
+            {
+                float f = t < 0.30f ? 523.25f : 392.0f;
+                return Mathf.Sin(2f * Mathf.PI * f * t) * Mathf.Exp(-3.5f * (t % 0.32f)) * 0.35f;
+            });
+
+            _countdownTick = CreateTone("SFX_CountdownTick", 0.08f, t =>
+                Mathf.Sin(2f * Mathf.PI * 980f * t) * Mathf.Exp(-24f * t) * 0.30f);
+
+            _quartersLocked = CreateTone("SFX_QuartersLocked", 0.35f, t =>
+                Mathf.Sin(2f * Mathf.PI * 110f * t) * Mathf.Exp(-9f * t) * 0.45f);
+
+            _wakeUpChime = CreateTone("SFX_WakeUpChime", 0.70f, t =>
+            {
+                float f = t < 0.22f ? 523.25f : (t < 0.44f ? 659.25f : 783.99f);
+                return Mathf.Sin(2f * Mathf.PI * f * t) * Mathf.Exp(-4.0f * (t % 0.23f)) * 0.32f;
+            });
+
+            _tiredBreath = CreateTone("SFX_TiredBreath", 0.55f, t =>
+            {
+                float env = Mathf.Sin(Mathf.PI * (t / 0.55f));
+                float noise = Mathf.Sin(t * 1730f) * 0.25f + Mathf.Sin(t * 2910f) * 0.15f;
+                return noise * env * 0.14f;
+            });
         }
 
         private static AudioClip CreateTone(string clipName, float duration, System.Func<float, float> sampleFunc)
@@ -221,6 +251,11 @@ namespace ChristmasTree
         public void PlaySwitchClunk() => Play(_switchClunk, 0.95f, 1.05f, 0.85f);
         public void PlaySwitchLocked() => Play(_switchLocked, 0.95f, 1.05f, 0.6f);
         public void PlayStarIgnite() => Play(_attachStar, 1.0f, 1.0f, 0.95f);
+        public void PlayBedtimeWarning() => Play(_bedtimeWarning, 1.0f, 1.0f, 0.75f);
+        public void PlayCountdownTick() => Play(_countdownTick, 0.98f, 1.02f, 0.55f);
+        public void PlayQuartersLocked() => Play(_quartersLocked, 0.96f, 1.02f, 0.80f);
+        public void PlayWakeUpChime() => Play(_wakeUpChime, 1.0f, 1.0f, 0.75f);
+        public void PlayTiredBreath() => Play(_tiredBreath, 0.92f, 1.08f, 0.45f);
 
         public void PlayAttach(ItemCategory category)
         {

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using ChristmasTree.Shifts;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -23,6 +24,7 @@ namespace ChristmasTree
         [SerializeField] private float playerClearRadius = 1.25f;
         [SerializeField] private float loosePropClearRadius = 0.75f;
         [SerializeField] private float trailRefillRate = 0.002f;
+        [Range(0f, 1f)] [SerializeField] private float shiftSnowRestoreAmount = 0.45f;
         [SerializeField] private BoxCollider[] indoorExclusionZones;
         [SerializeField] private Transform[] ignoreRoots;
 
@@ -32,6 +34,7 @@ namespace ChristmasTree
         private Material _heightCaptureMat;
         private Material _trailStampMat;
         private TreeStateTracker _treeState;
+        private ShiftManager _shiftManager;
 
         private readonly Vector4[] _clearerBuffer = new Vector4[MaxDynamicClearers];
         private readonly Vector4[] _stampBuffer = new Vector4[MaxTrailStamps];
@@ -69,6 +72,10 @@ namespace ChristmasTree
             if (_treeState != null)
                 _treeState.OnStateChanged += HandleTreeStateChanged;
 
+            _shiftManager = ShiftManager.Instance != null ? ShiftManager.Instance : FindAnyObjectByType<ShiftManager>();
+            if (_shiftManager != null)
+                _shiftManager.OnWakeUpTriggered += HandleShiftWakeUp;
+
             BakeStaticOcclusion();
             PushGlobalBoundsAndExclusions();
         }
@@ -77,6 +84,8 @@ namespace ChristmasTree
         {
             if (_treeState != null)
                 _treeState.OnStateChanged -= HandleTreeStateChanged;
+            if (_shiftManager != null)
+                _shiftManager.OnWakeUpTriggered -= HandleShiftWakeUp;
 
             Shader.SetGlobalFloat(SnowOcclusionReadyId, 0f);
             Shader.SetGlobalInt(SnowDynamicClearerCountId, 0);
@@ -92,6 +101,23 @@ namespace ChristmasTree
         private void HandleTreeStateChanged()
         {
             BakeStaticOcclusion();
+        }
+
+        private void HandleShiftWakeUp(int newShift)
+        {
+            RestoreSnowPartial(shiftSnowRestoreAmount);
+            BakeStaticOcclusion();
+        }
+
+        public void RestoreSnowPartial(float amount)
+        {
+            if (_trailStampMat == null || _trailRT == null || _trailTempRT == null)
+                return;
+
+            _trailStampMat.SetInt(StampCountId, 0);
+            _trailStampMat.SetFloat(RefillAmountId, Mathf.Clamp01(amount));
+            Graphics.Blit(_trailRT, _trailTempRT, _trailStampMat);
+            Graphics.Blit(_trailTempRT, _trailRT);
         }
 
         private void InitializeResources()

@@ -677,6 +677,8 @@ GameObject:
   - component: {fileID: 4587288027983732574}
   - component: {fileID: 3876833787425723294}
   - component: {fileID: 7310252260959858156}
+  - component: {fileID: 5385126766906805944}
+  - component: {fileID: 5130267805096448575}
   m_Layer: 0
   m_Name: NetworkElfPlayer
   m_TagString: Untagged
@@ -853,6 +855,57 @@ MonoBehaviour:
   activeRagdoll: {fileID: 0}
   playerCamera: {fileID: 0}
   playerAudioListener: {fileID: 0}
+--- !u!114 &5385126766906805944
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1133707662653189156}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ac5aa5c907e333143831d94ceccaedaf, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ChristmasTree.Shifts.PlayerSleepController
+  _componentIndexCache: 255
+  _addedNetworkObject: {fileID: 3876833787425723294}
+  _networkObjectCache: {fileID: 0}
+  playerController: {fileID: 0}
+  playerGrabber: {fileID: 0}
+  activeRagdoll: {fileID: 0}
+  flopDuration: 0.28
+  settleDuration: 0.45
+--- !u!114 &5130267805096448575
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1133707662653189156}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1be18cac882132542a2ad0702f40a799, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ChristmasTree.Shifts.PlayerFatigue
+  _componentIndexCache: 255
+  _addedNetworkObject: {fileID: 3876833787425723294}
+  _networkObjectCache: {fileID: 0}
+  maxFatigue: 100
+  sleepRecoveryAmount: 45
+  baseMissedSleepGain: 30
+  consecutiveMissedBonus: 15
+  slightlyTiredThreshold: 25
+  tiredThreshold: 50
+  exhaustedThreshold: 75
+  wellRestedSpeed: 1
+  slightlyTiredSpeed: 0.93
+  tiredSpeed: 0.84
+  exhaustedSpeed: 0.72
+  maxFatigueSpeed: 0.65
+  tiredInteractionDelay: 0.12
+  exhaustedInteractionDelay: 0.25
+  maxFatigueInteractionDelay: 0.35
+  tiredBreathInterval: 14
 --- !u!1 &1183862602485123854
 GameObject:
   m_ObjectHideFlags: 0

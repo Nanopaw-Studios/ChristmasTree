@@ -140,8 +140,9 @@ Material:
     - _TopBumpScale: 1
     - _TopNoiseScale: 1.5
     - _TopNoiseStrength: 0.35
+    - _TopSmoothFactor: 0.85
     - _TopSoftness: 0.45
-    - _TopThreshold: 0.3
+    - _TopThreshold: 1
     - _TriplanarScale: 0.75
     - _TriplanarSharpness: 4
     - _WorkflowMode: 1

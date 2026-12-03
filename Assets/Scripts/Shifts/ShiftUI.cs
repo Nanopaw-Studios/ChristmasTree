@@ -1,0 +1,339 @@
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace ChristmasTree.Shifts
+{
+    public class ShiftUI : MonoBehaviour
+    {
+        private Text _clockText;
+        private Text _phaseText;
+        private GameObject _bannerPanel;
+        private Text _bannerTitleText;
+        private Text _bannerSubText;
+        private Image _fatigueFill;
+        private Text _fatigueText;
+        private Text _exhaustedWarningText;
+        private Image _fadeOverlay;
+        private Image _fatigueVignette;
+
+        private PlayerSleepController _localSleeper;
+        private PlayerFatigue _localFatigue;
+        private float _wakeBannerTimer;
+        private float _lockNoticeTimer;
+        private float _fadeAlpha;
+        private float _targetFadeAlpha;
+
+        private void Awake()
+        {
+            BuildUI();
+        }
+
+        private void Start()
+        {
+            if (ShiftManager.Instance != null)
+            {
+                ShiftManager.Instance.OnWakeUpTriggered += HandleWakeUp;
+                ShiftManager.Instance.OnQuartersLockChanged += HandleLockChanged;
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (ShiftManager.Instance != null)
+            {
+                ShiftManager.Instance.OnWakeUpTriggered -= HandleWakeUp;
+                ShiftManager.Instance.OnQuartersLockChanged -= HandleLockChanged;
+            }
+        }
+
+        private void HandleWakeUp(int newShift)
+        {
+            _wakeBannerTimer = 4.0f;
+            _fadeAlpha = 0.85f;
+            _targetFadeAlpha = 0f;
+        }
+
+        private void HandleLockChanged(bool locked)
+        {
+            if (locked)
+                _lockNoticeTimer = 3.5f;
+        }
+
+        private void Update()
+        {
+            RefreshLocalPlayerRefs();
+            UpdateClockAndPhase();
+            UpdateBanner();
+            UpdateFatigueHud();
+            UpdateFadeAndVignette();
+        }
+
+        private void RefreshLocalPlayerRefs()
+        {
+            if (_localSleeper != null && _localSleeper.gameObject.activeInHierarchy)
+                return;
+
+            var sleepers = FindObjectsByType<PlayerSleepController>();
+            for (int i = 0; i < sleepers.Length; i++)
+            {
+                PlayerSleepController s = sleepers[i];
+                if (s != null && (!s.IsSpawned || s.IsOwner))
+                {
+                    _localSleeper = s;
+                    _localFatigue = s.GetComponent<PlayerFatigue>();
+                    break;
+                }
+            }
+        }
+
+        private void UpdateClockAndPhase()
+        {
+            ShiftManager sm = ShiftManager.Instance;
+            if (sm == null || _clockText == null || _phaseText == null)
+                return;
+
+            _clockText.text = $"SHIFT {sm.ShiftNumber}   |   {sm.FormattedTime}";
+
+            switch (sm.Phase)
+            {
+                case ShiftPhase.Working:
+                    _phaseText.text = "WORKING SHIFT";
+                    _phaseText.color = new Color(0.75f, 0.92f, 1f, 1f);
+                    break;
+                case ShiftPhase.BedtimeWarning:
+                    _phaseText.text = $"BEDTIME IN {sm.FormattedCountdown}";
+                    _phaseText.color = new Color(1f, 0.82f, 0.25f, 1f);
+                    break;
+                case ShiftPhase.Sleeping:
+                    _phaseText.text = sm.QuartersLocked ? "QUARTERS LOCKED — SLEEPING PERIOD" : "SLEEPING PERIOD";
+                    _phaseText.color = new Color(1f, 0.45f, 0.38f, 1f);
+                    break;
+                case ShiftPhase.WakingUp:
+                    _phaseText.text = "SHIFT RESET";
+                    _phaseText.color = new Color(0.45f, 1f, 0.55f, 1f);
+                    break;
+            }
+        }
+
+        private void UpdateBanner()
+        {
+            if (_bannerPanel == null)
+                return;
+
+            if (_wakeBannerTimer > 0f)
+                _wakeBannerTimer -= Time.deltaTime;
+            if (_lockNoticeTimer > 0f)
+                _lockNoticeTimer -= Time.deltaTime;
+
+            ShiftManager sm = ShiftManager.Instance;
+            bool isSleeping = _localSleeper != null && _localSleeper.IsPlayerSleeping;
+
+            if (isSleeping)
+            {
+                _bannerPanel.SetActive(true);
+                _bannerTitleText.text = "SLEEPING...";
+                _bannerTitleText.color = new Color(0.75f, 0.90f, 1f, 1f);
+                _bannerSubText.text = sm != null ? $"Waking up at 12:00 AM ({sm.FormattedTime})" : "Resting until midnight...";
+                return;
+            }
+
+            if (_wakeBannerTimer > 0f)
+            {
+                _bannerPanel.SetActive(true);
+                _bannerTitleText.text = "GOOD MORNING! TIME TO GET BACK TO WORK.";
+                _bannerTitleText.color = new Color(0.45f, 1f, 0.55f, 1f);
+                _bannerSubText.text = sm != null ? $"Shift {sm.ShiftNumber} Started" : string.Empty;
+                return;
+            }
+
+            if (sm != null && sm.Phase == ShiftPhase.BedtimeWarning)
+            {
+                _bannerPanel.SetActive(true);
+                _bannerTitleText.text = "SHIFT OVER! GET SOME SLEEP!";
+                _bannerTitleText.color = new Color(1f, 0.82f, 0.25f, 1f);
+                _bannerSubText.text = $"BEDTIME IN {sm.FormattedCountdown} — Return to quarters & interact with your bed";
+                return;
+            }
+
+            if (_lockNoticeTimer > 0f || (sm != null && sm.QuartersLocked))
+            {
+                _bannerPanel.SetActive(true);
+                _bannerTitleText.text = "QUARTERS LOCKED";
+                _bannerTitleText.color = new Color(1f, 0.35f, 0.30f, 1f);
+                _bannerSubText.text = "Wait until 12:00 AM wake-up";
+                return;
+            }
+
+            _bannerPanel.SetActive(false);
+        }
+
+        private void UpdateFatigueHud()
+        {
+            if (_fatigueFill == null || _fatigueText == null)
+                return;
+
+            float norm = _localFatigue != null ? _localFatigue.NormalizedFatigue : 0f;
+            float val = _localFatigue != null ? _localFatigue.CurrentFatigue : 0f;
+            FatigueTier tier = _localFatigue != null ? _localFatigue.CurrentTier : FatigueTier.WellRested;
+
+            _fatigueFill.fillAmount = norm;
+            _fatigueFill.color = Color.Lerp(new Color(0.28f, 0.85f, 0.45f, 1f), new Color(0.95f, 0.25f, 0.22f, 1f), norm);
+
+            string tierLabel = tier switch
+            {
+                FatigueTier.WellRested => "Well Rested",
+                FatigueTier.SlightlyTired => "Slightly Tired",
+                FatigueTier.Tired => "Tired",
+                FatigueTier.Exhausted => "Exhausted",
+                FatigueTier.MaxFatigue => "MAX FATIGUE",
+                _ => "Well Rested"
+            };
+            _fatigueText.text = $"FATIGUE: {Mathf.RoundToInt(val)}% ({tierLabel})";
+
+            if (_exhaustedWarningText != null)
+            {
+                bool showExhausted = tier >= FatigueTier.Exhausted;
+                _exhaustedWarningText.gameObject.SetActive(showExhausted);
+                if (showExhausted)
+                    _exhaustedWarningText.text = "You're exhausted. You should get some sleep.";
+            }
+        }
+
+        private void UpdateFadeAndVignette()
+        {
+            if (_fadeOverlay != null)
+            {
+                bool sleeping = _localSleeper != null && _localSleeper.IsPlayerSleeping;
+                float goal = sleeping ? 0.35f : _targetFadeAlpha;
+                _fadeAlpha = Mathf.MoveTowards(_fadeAlpha, goal, Time.deltaTime * 1.4f);
+                _fadeOverlay.color = new Color(0f, 0f, 0f, _fadeAlpha);
+            }
+
+            if (_fatigueVignette != null)
+            {
+                float norm = _localFatigue != null ? _localFatigue.NormalizedFatigue : 0f;
+                float vigAlpha = norm > 0.3f ? Mathf.InverseLerp(0.3f, 1f, norm) * 0.28f : 0f;
+                if (norm >= 0.75f)
+                    vigAlpha += (0.5f + 0.5f * Mathf.Sin(Time.time * 2.5f)) * 0.06f;
+                _fatigueVignette.color = new Color(0.05f, 0.04f, 0.08f, vigAlpha);
+            }
+        }
+
+        private void BuildUI()
+        {
+            Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+
+            var vigGo = new GameObject("FatigueVignette", typeof(RectTransform), typeof(Image));
+            vigGo.transform.SetParent(transform, false);
+            vigGo.transform.SetAsFirstSibling();
+            var vigRt = vigGo.GetComponent<RectTransform>();
+            vigRt.anchorMin = Vector2.zero;
+            vigRt.anchorMax = Vector2.one;
+            vigRt.offsetMin = Vector2.zero;
+            vigRt.offsetMax = Vector2.zero;
+            _fatigueVignette = vigGo.GetComponent<Image>();
+            _fatigueVignette.raycastTarget = false;
+            _fatigueVignette.color = Color.clear;
+
+            var fadeGo = new GameObject("SleepFadeOverlay", typeof(RectTransform), typeof(Image));
+            fadeGo.transform.SetParent(transform, false);
+            fadeGo.transform.SetAsFirstSibling();
+            var fadeRt = fadeGo.GetComponent<RectTransform>();
+            fadeRt.anchorMin = Vector2.zero;
+            fadeRt.anchorMax = Vector2.one;
+            fadeRt.offsetMin = Vector2.zero;
+            fadeRt.offsetMax = Vector2.zero;
+            _fadeOverlay = fadeGo.GetComponent<Image>();
+            _fadeOverlay.raycastTarget = false;
+            _fadeOverlay.color = Color.clear;
+
+            var clockPanel = new GameObject("ShiftClockPanel", typeof(RectTransform), typeof(Image));
+            clockPanel.transform.SetParent(transform, false);
+            var clockRt = clockPanel.GetComponent<RectTransform>();
+            clockRt.anchorMin = new Vector2(0.5f, 1f);
+            clockRt.anchorMax = new Vector2(0.5f, 1f);
+            clockRt.pivot = new Vector2(0.5f, 1f);
+            clockRt.anchoredPosition = new Vector2(0f, -14f);
+            clockRt.sizeDelta = new Vector2(300f, 52f);
+            clockPanel.GetComponent<Image>().color = new Color(0.06f, 0.09f, 0.14f, 0.85f);
+
+            _clockText = CreateText(clockPanel.transform, font, "SHIFT 1   |   12:00 AM", 15, FontStyle.Bold, Color.white, TextAnchor.MiddleCenter, new Vector2(0f, 10f), new Vector2(280f, 24f));
+            _phaseText = CreateText(clockPanel.transform, font, "WORKING SHIFT", 11, FontStyle.Bold, new Color(0.75f, 0.92f, 1f, 1f), TextAnchor.MiddleCenter, new Vector2(0f, -12f), new Vector2(280f, 18f));
+
+            _bannerPanel = new GameObject("ShiftBannerPanel", typeof(RectTransform), typeof(Image));
+            _bannerPanel.transform.SetParent(transform, false);
+            var banRt = _bannerPanel.GetComponent<RectTransform>();
+            banRt.anchorMin = new Vector2(0.5f, 1f);
+            banRt.anchorMax = new Vector2(0.5f, 1f);
+            banRt.pivot = new Vector2(0.5f, 1f);
+            banRt.anchoredPosition = new Vector2(0f, -74f);
+            banRt.sizeDelta = new Vector2(560f, 68f);
+            _bannerPanel.GetComponent<Image>().color = new Color(0.08f, 0.06f, 0.10f, 0.88f);
+            _bannerTitleText = CreateText(_bannerPanel.transform, font, "SHIFT OVER! GET SOME SLEEP!", 18, FontStyle.Bold, new Color(1f, 0.82f, 0.25f, 1f), TextAnchor.MiddleCenter, new Vector2(0f, 12f), new Vector2(540f, 28f));
+            _bannerSubText = CreateText(_bannerPanel.transform, font, "BEDTIME IN 00:30", 13, FontStyle.Normal, Color.white, TextAnchor.MiddleCenter, new Vector2(0f, -14f), new Vector2(540f, 22f));
+            _bannerPanel.SetActive(false);
+
+            var fatPanel = new GameObject("FatiguePanel", typeof(RectTransform), typeof(Image));
+            fatPanel.transform.SetParent(transform, false);
+            var fatRt = fatPanel.GetComponent<RectTransform>();
+            fatRt.anchorMin = new Vector2(0f, 0f);
+            fatRt.anchorMax = new Vector2(0f, 0f);
+            fatRt.pivot = new Vector2(0f, 0f);
+            fatRt.anchoredPosition = new Vector2(18f, 18f);
+            fatRt.sizeDelta = new Vector2(260f, 50f);
+            fatPanel.GetComponent<Image>().color = new Color(0.06f, 0.09f, 0.14f, 0.85f);
+
+            _fatigueText = CreateText(fatPanel.transform, font, "FATIGUE: 0% (Well Rested)", 12, FontStyle.Bold, Color.white, TextAnchor.MiddleLeft, new Vector2(0f, 11f), new Vector2(236f, 20f));
+
+            var barBg = new GameObject("FatigueBarBg", typeof(RectTransform), typeof(Image));
+            barBg.transform.SetParent(fatPanel.transform, false);
+            var bgRt = barBg.GetComponent<RectTransform>();
+            bgRt.anchorMin = new Vector2(0.5f, 0.5f);
+            bgRt.anchorMax = new Vector2(0.5f, 0.5f);
+            bgRt.anchoredPosition = new Vector2(0f, -10f);
+            bgRt.sizeDelta = new Vector2(236f, 12f);
+            barBg.GetComponent<Image>().color = new Color(0.18f, 0.20f, 0.25f, 1f);
+
+            var barFillGo = new GameObject("FatigueBarFill", typeof(RectTransform), typeof(Image));
+            barFillGo.transform.SetParent(barBg.transform, false);
+            var fillRt = barFillGo.GetComponent<RectTransform>();
+            fillRt.anchorMin = Vector2.zero;
+            fillRt.anchorMax = Vector2.one;
+            fillRt.offsetMin = Vector2.zero;
+            fillRt.offsetMax = Vector2.zero;
+            _fatigueFill = barFillGo.GetComponent<Image>();
+            _fatigueFill.type = Image.Type.Filled;
+            _fatigueFill.fillMethod = Image.FillMethod.Horizontal;
+            _fatigueFill.fillAmount = 0f;
+
+            _exhaustedWarningText = CreateText(transform, font, "You're exhausted. You should get some sleep.", 13, FontStyle.Bold, new Color(1f, 0.45f, 0.38f, 1f), TextAnchor.MiddleLeft, Vector2.zero, new Vector2(360f, 22f));
+            var exRt = _exhaustedWarningText.rectTransform;
+            exRt.anchorMin = new Vector2(0f, 0f);
+            exRt.anchorMax = new Vector2(0f, 0f);
+            exRt.pivot = new Vector2(0f, 0f);
+            exRt.anchoredPosition = new Vector2(18f, 74f);
+            _exhaustedWarningText.gameObject.SetActive(false);
+        }
+
+        private static Text CreateText(Transform parent, Font font, string content, int size, FontStyle style, Color color, TextAnchor align, Vector2 anchoredPos, Vector2 sizeDelta)
+        {
+            var go = new GameObject("Text", typeof(RectTransform), typeof(Text));
+            go.transform.SetParent(parent, false);
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.5f, 0.5f);
+            rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = anchoredPos;
+            rt.sizeDelta = sizeDelta;
+
+            var t = go.GetComponent<Text>();
+            t.font = font;
+            t.text = content;
+            t.fontSize = size;
+            t.fontStyle = style;
+            t.color = color;
+            t.alignment = align;
+            t.raycastTarget = false;
+            return t;
+        }
+    }
+}

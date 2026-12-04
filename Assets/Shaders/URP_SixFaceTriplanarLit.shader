@@ -143,6 +143,11 @@ Shader "Universal Render Pipeline/Custom/SixFaceTriplanarLit"
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
+            #pragma multi_compile _ LIGHTMAP_SHADOW_MIXING
+            #pragma multi_compile _ SHADOWS_SHADOWMASK
+            #pragma multi_compile _ DIRLIGHTMAP_COMBINED
+            #pragma multi_compile _ LIGHTMAP_ON
+            #pragma multi_compile_fragment _ LIGHTMAP_BICUBIC_SAMPLING
             #pragma multi_compile_fog
             #pragma multi_compile_instancing
 
@@ -238,6 +243,7 @@ Shader "Universal Render Pipeline/Custom/SixFaceTriplanarLit"
             {
                 float4 positionOS : POSITION;
                 float3 normalOS : NORMAL;
+                float2 staticLightmapUV : TEXCOORD1;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -249,6 +255,7 @@ Shader "Universal Render Pipeline/Custom/SixFaceTriplanarLit"
                 float3 positionOS : TEXCOORD2;
                 float3 normalOS : TEXCOORD3;
                 float fogFactor : TEXCOORD4;
+                DECLARE_LIGHTMAP_OR_SH(staticLightmapUV, vertexSH, 5);
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -298,6 +305,8 @@ Shader "Universal Render Pipeline/Custom/SixFaceTriplanarLit"
                 output.positionOS = input.positionOS.xyz;
                 output.normalOS = normalize(input.normalOS);
                 output.fogFactor = ComputeFogFactor(posInputs.positionCS.z);
+                OUTPUT_LIGHTMAP_UV(input.staticLightmapUV, unity_LightmapST, output.staticLightmapUV);
+                OUTPUT_SH(output.normalWS, output.vertexSH);
                 return output;
             }
 
@@ -368,7 +377,8 @@ Shader "Universal Render Pipeline/Custom/SixFaceTriplanarLit"
                 inputData.viewDirectionWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
                 inputData.shadowCoord = TransformWorldToShadowCoord(input.positionWS);
                 inputData.fogCoord = InitializeInputDataFog(float4(input.positionWS, 1.0), input.fogFactor);
-                inputData.bakedGI = SampleSH(finalNormalWS);
+                inputData.bakedGI = SAMPLE_GI(input.staticLightmapUV, input.vertexSH, finalNormalWS);
+                inputData.shadowMask = SAMPLE_SHADOWMASK(input.staticLightmapUV);
                 inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.positionCS);
 
                 SurfaceData surfaceData = (SurfaceData)0;
@@ -537,6 +547,185 @@ Shader "Universal Render Pipeline/Custom/SixFaceTriplanarLit"
                 if (IsInsideSnowExclusion(input.positionWS))
                     clip(-1);
                 return half4(NormalizeNormalPerPixel(input.normalWS), 0.0);
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "Meta"
+            Tags { "LightMode" = "Meta" }
+
+            Cull Off
+
+            HLSLPROGRAM
+            #pragma vertex MetaVert
+            #pragma fragment MetaFrag
+            #pragma shader_feature EDITOR_VISUALIZATION
+
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/MetaInput.hlsl"
+
+            TEXTURE2D(_BaseMap);
+            SAMPLER(sampler_BaseMap);
+            TEXTURE2D(_EmissionMap);
+            TEXTURE2D(_TopMap);
+            TEXTURE2D(_TopEmissionMap);
+            TEXTURE2D(_BottomMap);
+            TEXTURE2D(_BottomEmissionMap);
+            TEXTURE2D(_PosXMap);
+            TEXTURE2D(_PosXEmissionMap);
+            TEXTURE2D(_NegXMap);
+            TEXTURE2D(_NegXEmissionMap);
+            TEXTURE2D(_PosZMap);
+            TEXTURE2D(_PosZEmissionMap);
+            TEXTURE2D(_NegZMap);
+            TEXTURE2D(_NegZEmissionMap);
+
+            CBUFFER_START(UnityPerMaterial)
+                half4 _BaseColor;
+                half4 _EmissionColor;
+                half _BumpScale;
+                float _BaseScale;
+                half _BaseSmoothness;
+                half _BaseMetallic;
+                float _UseTop;
+                half4 _TopColor;
+                half4 _TopEmissionColor;
+                half _TopBumpScale;
+                float _TopScale;
+                half _TopSmoothness;
+                half _TopMetallic;
+                float _UseBottom;
+                half4 _BottomColor;
+                half4 _BottomEmissionColor;
+                half _BottomBumpScale;
+                float _BottomScale;
+                half _BottomSmoothness;
+                half _BottomMetallic;
+                float _UsePosX;
+                half4 _PosXColor;
+                half4 _PosXEmissionColor;
+                half _PosXBumpScale;
+                float _PosXScale;
+                half _PosXSmoothness;
+                half _PosXMetallic;
+                float _UseNegX;
+                half4 _NegXColor;
+                half4 _NegXEmissionColor;
+                half _NegXBumpScale;
+                float _NegXScale;
+                half _NegXSmoothness;
+                half _NegXMetallic;
+                float _UsePosZ;
+                half4 _PosZColor;
+                half4 _PosZEmissionColor;
+                half _PosZBumpScale;
+                float _PosZScale;
+                half _PosZSmoothness;
+                half _PosZMetallic;
+                float _UseNegZ;
+                half4 _NegZColor;
+                half4 _NegZEmissionColor;
+                half _NegZBumpScale;
+                float _NegZScale;
+                half _NegZSmoothness;
+                half _NegZMetallic;
+                float _BlendSharpness;
+                float _FaceThreshold;
+                float _ObjectSpace;
+            CBUFFER_END
+
+            struct Attributes
+            {
+                float4 positionOS : POSITION;
+                float3 normalOS : NORMAL;
+                float2 uv0 : TEXCOORD0;
+                float2 uv1 : TEXCOORD1;
+                float2 uv2 : TEXCOORD2;
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                float3 positionWS : TEXCOORD0;
+                float3 normalWS : TEXCOORD1;
+                float3 positionOS : TEXCOORD2;
+                float3 normalOS : TEXCOORD3;
+            };
+
+            Varyings MetaVert(Attributes input)
+            {
+                Varyings output;
+                output.positionCS = UnityMetaVertexPosition(input.positionOS.xyz, input.uv1, input.uv2);
+                output.positionWS = TransformObjectToWorld(input.positionOS.xyz);
+                output.normalWS = normalize(TransformObjectToWorldNormal(input.normalOS));
+                output.positionOS = input.positionOS.xyz;
+                output.normalOS = normalize(input.normalOS);
+                return output;
+            }
+
+            half4 MetaFrag(Varyings input) : SV_Target
+            {
+                float3 samplePos = _ObjectSpace > 0.5 ? input.positionOS : input.positionWS;
+                float3 sampleNorm = _ObjectSpace > 0.5 ? normalize(input.normalOS) : normalize(input.normalWS);
+
+                float3 w = pow(abs(sampleNorm), _BlendSharpness);
+                w /= max(w.x + w.y + w.z, 1e-4);
+
+                half3 ax, ay, az, ex, ey, ez;
+                if (sampleNorm.x >= _FaceThreshold && _UsePosX > 0.5)
+                {
+                    ax = SAMPLE_TEXTURE2D(_PosXMap, sampler_BaseMap, samplePos.zy * _PosXScale).rgb * _PosXColor.rgb;
+                    ex = SAMPLE_TEXTURE2D(_PosXEmissionMap, sampler_BaseMap, samplePos.zy * _PosXScale).rgb * _PosXEmissionColor.rgb;
+                }
+                else if (sampleNorm.x <= -_FaceThreshold && _UseNegX > 0.5)
+                {
+                    ax = SAMPLE_TEXTURE2D(_NegXMap, sampler_BaseMap, samplePos.zy * _NegXScale).rgb * _NegXColor.rgb;
+                    ex = SAMPLE_TEXTURE2D(_NegXEmissionMap, sampler_BaseMap, samplePos.zy * _NegXScale).rgb * _NegXEmissionColor.rgb;
+                }
+                else
+                {
+                    ax = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, samplePos.zy * _BaseScale).rgb * _BaseColor.rgb;
+                    ex = SAMPLE_TEXTURE2D(_EmissionMap, sampler_BaseMap, samplePos.zy * _BaseScale).rgb * _EmissionColor.rgb;
+                }
+
+                if (sampleNorm.y >= _FaceThreshold && _UseTop > 0.5)
+                {
+                    ay = SAMPLE_TEXTURE2D(_TopMap, sampler_BaseMap, samplePos.xz * _TopScale).rgb * _TopColor.rgb;
+                    ey = SAMPLE_TEXTURE2D(_TopEmissionMap, sampler_BaseMap, samplePos.xz * _TopScale).rgb * _TopEmissionColor.rgb;
+                }
+                else if (sampleNorm.y <= -_FaceThreshold && _UseBottom > 0.5)
+                {
+                    ay = SAMPLE_TEXTURE2D(_BottomMap, sampler_BaseMap, samplePos.xz * _BottomScale).rgb * _BottomColor.rgb;
+                    ey = SAMPLE_TEXTURE2D(_BottomEmissionMap, sampler_BaseMap, samplePos.xz * _BottomScale).rgb * _BottomEmissionColor.rgb;
+                }
+                else
+                {
+                    ay = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, samplePos.xz * _BaseScale).rgb * _BaseColor.rgb;
+                    ey = SAMPLE_TEXTURE2D(_EmissionMap, sampler_BaseMap, samplePos.xz * _BaseScale).rgb * _EmissionColor.rgb;
+                }
+
+                if (sampleNorm.z >= _FaceThreshold && _UsePosZ > 0.5)
+                {
+                    az = SAMPLE_TEXTURE2D(_PosZMap, sampler_BaseMap, samplePos.xy * _PosZScale).rgb * _PosZColor.rgb;
+                    ez = SAMPLE_TEXTURE2D(_PosZEmissionMap, sampler_BaseMap, samplePos.xy * _PosZScale).rgb * _PosZEmissionColor.rgb;
+                }
+                else if (sampleNorm.z <= -_FaceThreshold && _UseNegZ > 0.5)
+                {
+                    az = SAMPLE_TEXTURE2D(_NegZMap, sampler_BaseMap, samplePos.xy * _NegZScale).rgb * _NegZColor.rgb;
+                    ez = SAMPLE_TEXTURE2D(_NegZEmissionMap, sampler_BaseMap, samplePos.xy * _NegZScale).rgb * _NegZEmissionColor.rgb;
+                }
+                else
+                {
+                    az = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, samplePos.xy * _BaseScale).rgb * _BaseColor.rgb;
+                    ez = SAMPLE_TEXTURE2D(_EmissionMap, sampler_BaseMap, samplePos.xy * _BaseScale).rgb * _EmissionColor.rgb;
+                }
+
+                MetaInput metaInput = (MetaInput)0;
+                metaInput.Albedo = ax * w.x + ay * w.y + az * w.z;
+                metaInput.Emission = ex * w.x + ey * w.y + ez * w.z;
+                return UnityMetaFragment(metaInput);
             }
             ENDHLSL
         }

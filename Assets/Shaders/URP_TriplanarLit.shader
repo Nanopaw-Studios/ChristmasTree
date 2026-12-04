@@ -78,6 +78,11 @@ Shader "Universal Render Pipeline/Custom/TriplanarLit"
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #pragma multi_compile _ _FORWARD_PLUS
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
+            #pragma multi_compile _ LIGHTMAP_SHADOW_MIXING
+            #pragma multi_compile _ SHADOWS_SHADOWMASK
+            #pragma multi_compile _ DIRLIGHTMAP_COMBINED
+            #pragma multi_compile _ LIGHTMAP_ON
+            #pragma multi_compile_fragment _ LIGHTMAP_BICUBIC_SAMPLING
             #pragma multi_compile_fog
             #pragma multi_compile_instancing
 
@@ -120,6 +125,7 @@ Shader "Universal Render Pipeline/Custom/TriplanarLit"
             {
                 float4 positionOS : POSITION;
                 float3 normalOS : NORMAL;
+                float2 staticLightmapUV : TEXCOORD1;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -131,6 +137,7 @@ Shader "Universal Render Pipeline/Custom/TriplanarLit"
                 float3 positionOS : TEXCOORD2;
                 float3 normalOS : TEXCOORD3;
                 half fogFactor : TEXCOORD4;
+                DECLARE_LIGHTMAP_OR_SH(staticLightmapUV, vertexSH, 5);
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -149,6 +156,8 @@ Shader "Universal Render Pipeline/Custom/TriplanarLit"
                 output.positionOS = input.positionOS.xyz;
                 output.normalOS = input.normalOS;
                 output.fogFactor = ComputeFogFactor(posInputs.positionCS.z);
+                OUTPUT_LIGHTMAP_UV(input.staticLightmapUV, unity_LightmapST, output.staticLightmapUV);
+                OUTPUT_SH(output.normalWS, output.vertexSH);
                 return output;
             }
 
@@ -259,7 +268,8 @@ Shader "Universal Render Pipeline/Custom/TriplanarLit"
                 inputData.viewDirectionWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
                 inputData.shadowCoord = TransformWorldToShadowCoord(input.positionWS);
                 inputData.fogCoord = InitializeInputDataFog(float4(input.positionWS, 1.0), input.fogFactor);
-                inputData.bakedGI = SampleSH(finalNormalWS);
+                inputData.bakedGI = SAMPLE_GI(input.staticLightmapUV, input.vertexSH, finalNormalWS);
+                inputData.shadowMask = SAMPLE_SHADOWMASK(input.staticLightmapUV);
                 inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.positionCS);
 
                 SurfaceData surfaceData = (SurfaceData)0;
@@ -428,6 +438,108 @@ Shader "Universal Render Pipeline/Custom/TriplanarLit"
                 if (IsInsideSnowExclusion(input.positionWS))
                     clip(-1);
                 return half4(NormalizeNormalPerPixel(input.normalWS), 0.0);
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "Meta"
+            Tags { "LightMode" = "Meta" }
+
+            Cull Off
+
+            HLSLPROGRAM
+            #pragma vertex MetaVert
+            #pragma fragment MetaFrag
+            #pragma shader_feature EDITOR_VISUALIZATION
+
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/MetaInput.hlsl"
+
+            TEXTURE2D(_BaseMap);
+            SAMPLER(sampler_BaseMap);
+            TEXTURE2D(_TopMap);
+            SAMPLER(sampler_TopMap);
+
+            CBUFFER_START(UnityPerMaterial)
+                float4 _BaseMap_ST;
+                half4 _BaseColor;
+                float4 _BumpMap_ST;
+                half _BumpScale;
+                float4 _TopMap_ST;
+                half4 _TopColor;
+                float4 _TopBumpMap_ST;
+                half _TopBumpScale;
+                half _TopBlend;
+                half _TopThreshold;
+                half _TopSoftness;
+                half _TopSmoothFactor;
+                half _TopNoiseStrength;
+                float _TopNoiseScale;
+                float _TriplanarScale;
+                float _TriplanarSharpness;
+                float _ObjectSpace;
+                half _Smoothness;
+                half _Metallic;
+                half4 _EmissionColor;
+            CBUFFER_END
+
+            struct Attributes
+            {
+                float4 positionOS : POSITION;
+                float3 normalOS : NORMAL;
+                float2 uv1 : TEXCOORD1;
+                float2 uv2 : TEXCOORD2;
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                float3 positionWS : TEXCOORD0;
+                float3 normalWS : TEXCOORD1;
+                float3 positionOS : TEXCOORD2;
+                float3 normalOS : TEXCOORD3;
+            };
+
+            Varyings MetaVert(Attributes input)
+            {
+                Varyings output;
+                output.positionCS = UnityMetaVertexPosition(input.positionOS.xyz, input.uv1, input.uv2);
+                output.positionWS = TransformObjectToWorld(input.positionOS.xyz);
+                output.normalWS = TransformObjectToWorldNormal(input.normalOS);
+                output.positionOS = input.positionOS.xyz;
+                output.normalOS = input.normalOS;
+                return output;
+            }
+
+            half4 MetaFrag(Varyings input) : SV_Target
+            {
+                float3 samplePos = _ObjectSpace > 0.5 ? input.positionOS : input.positionWS;
+                float3 sampleNorm = _ObjectSpace > 0.5 ? normalize(input.normalOS) : normalize(input.normalWS);
+
+                float3 weights = pow(abs(sampleNorm), _TriplanarSharpness);
+                weights /= max(weights.x + weights.y + weights.z, 1e-5);
+
+                half3 cX = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, samplePos.zy * _TriplanarScale).rgb;
+                half3 cY = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, samplePos.xz * _TriplanarScale).rgb;
+                half3 cZ = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, samplePos.xy * _TriplanarScale).rgb;
+                half3 albedo = (cX * weights.x + cY * weights.y + cZ * weights.z) * _BaseColor.rgb;
+
+                if (_TopBlend > 0.001h)
+                {
+                    half3 tX = SAMPLE_TEXTURE2D(_TopMap, sampler_TopMap, samplePos.zy * _TriplanarScale).rgb;
+                    half3 tY = SAMPLE_TEXTURE2D(_TopMap, sampler_TopMap, samplePos.xz * _TriplanarScale).rgb;
+                    half3 tZ = SAMPLE_TEXTURE2D(_TopMap, sampler_TopMap, samplePos.xy * _TriplanarScale).rgb;
+                    half3 topTex = (tX * weights.x + tY * weights.y + tZ * weights.z) * _TopColor.rgb;
+                    half upMask = smoothstep(_TopThreshold - _TopSoftness, _TopThreshold + _TopSoftness, (half)normalize(input.normalWS).y) * _TopBlend;
+                    albedo = lerp(albedo, topTex, upMask);
+                }
+
+                MetaInput metaInput = (MetaInput)0;
+                metaInput.Albedo = albedo;
+                metaInput.Emission = _EmissionColor.rgb;
+                return UnityMetaFragment(metaInput);
             }
             ENDHLSL
         }

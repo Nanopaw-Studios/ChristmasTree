@@ -234,6 +234,11 @@ Shader "Universal Render Pipeline/Custom/SnowLit"
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #pragma multi_compile _ _FORWARD_PLUS
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
+            #pragma multi_compile _ LIGHTMAP_SHADOW_MIXING
+            #pragma multi_compile _ SHADOWS_SHADOWMASK
+            #pragma multi_compile _ DIRLIGHTMAP_COMBINED
+            #pragma multi_compile _ LIGHTMAP_ON
+            #pragma multi_compile_fragment _ LIGHTMAP_BICUBIC_SAMPLING
             #pragma multi_compile_fog
             #pragma multi_compile_instancing
 
@@ -252,6 +257,7 @@ Shader "Universal Render Pipeline/Custom/SnowLit"
             {
                 float4 positionOS : POSITION;
                 float3 normalOS : NORMAL;
+                float2 staticLightmapUV : TEXCOORD1;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -262,6 +268,7 @@ Shader "Universal Render Pipeline/Custom/SnowLit"
                 float3 normalWS : TEXCOORD1;
                 float fogCoord : TEXCOORD2;
                 float snowMask : TEXCOORD3;
+                DECLARE_LIGHTMAP_OR_SH(staticLightmapUV, vertexSH, 4);
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -333,6 +340,8 @@ Shader "Universal Render Pipeline/Custom/SnowLit"
                 output.positionCS = TransformWorldToHClip(displacedWS);
                 output.fogCoord = ComputeFogFactor(output.positionCS.z);
                 output.snowMask = snowMask;
+                OUTPUT_LIGHTMAP_UV(input.staticLightmapUV, unity_LightmapST, output.staticLightmapUV);
+                OUTPUT_SH(output.normalWS, output.vertexSH);
                 return output;
             }
 
@@ -371,7 +380,8 @@ Shader "Universal Render Pipeline/Custom/SnowLit"
                 inputData.viewDirectionWS = viewDirWS;
                 inputData.shadowCoord = TransformWorldToShadowCoord(posWS);
                 inputData.fogCoord = input.fogCoord;
-                inputData.bakedGI = SampleSH(finalNormalWS);
+                inputData.bakedGI = SAMPLE_GI(input.staticLightmapUV, input.vertexSH, finalNormalWS);
+                inputData.shadowMask = SAMPLE_SHADOWMASK(input.staticLightmapUV);
                 inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.positionCS);
 
                 SurfaceData surfaceData = (SurfaceData)0;
@@ -544,6 +554,64 @@ Shader "Universal Render Pipeline/Custom/SnowLit"
                 if (IsInsideExclusionBox(input.positionWS))
                     clip(-1);
                 return half4(NormalizeNormalPerPixel(input.normalWS), 0.0);
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "Meta"
+            Tags { "LightMode" = "Meta" }
+
+            Cull Off
+
+            HLSLPROGRAM
+            #pragma vertex MetaVert
+            #pragma fragment MetaFrag
+            #pragma shader_feature EDITOR_VISUALIZATION
+
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/MetaInput.hlsl"
+
+            TEXTURE2D(_SnowMap);
+            SAMPLER(sampler_SnowMap);
+
+            struct Attributes
+            {
+                float4 positionOS : POSITION;
+                float3 normalOS : NORMAL;
+                float2 uv1 : TEXCOORD1;
+                float2 uv2 : TEXCOORD2;
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                float3 positionWS : TEXCOORD0;
+                float3 normalWS : TEXCOORD1;
+            };
+
+            Varyings MetaVert(Attributes input)
+            {
+                Varyings output;
+                output.positionCS = UnityMetaVertexPosition(input.positionOS.xyz, input.uv1, input.uv2);
+                output.positionWS = TransformObjectToWorld(input.positionOS.xyz);
+                output.normalWS = normalize(TransformObjectToWorldNormal(input.normalOS));
+                return output;
+            }
+
+            half4 MetaFrag(Varyings input) : SV_Target
+            {
+                float3 w = pow(abs(normalize(input.normalWS)), _TriplanarSharpness);
+                w /= max(w.x + w.y + w.z, 1e-4);
+
+                half3 cx = SAMPLE_TEXTURE2D(_SnowMap, sampler_SnowMap, input.positionWS.zy * _TriplanarScale).rgb;
+                half3 cy = SAMPLE_TEXTURE2D(_SnowMap, sampler_SnowMap, input.positionWS.xz * _TriplanarScale).rgb;
+                half3 cz = SAMPLE_TEXTURE2D(_SnowMap, sampler_SnowMap, input.positionWS.xy * _TriplanarScale).rgb;
+
+                MetaInput metaInput = (MetaInput)0;
+                metaInput.Albedo = (cx * w.x + cy * w.y + cz * w.z) * _SnowColor.rgb;
+                metaInput.Emission = 0;
+                return UnityMetaFragment(metaInput);
             }
             ENDHLSL
         }

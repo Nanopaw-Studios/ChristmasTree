@@ -46,6 +46,9 @@ namespace ChristmasTree.Editor
             public Material WaterCan;
             public Material AxeSteel;
             public Material AxeHandle;
+            public Material ShearsGrip;
+            public Material SawHandle;
+            public Material LockedCage;
             public Material SaplingPot;
             public Material TagSmall;
             public Material TagMedium;
@@ -64,7 +67,13 @@ namespace ChristmasTree.Editor
             public GrabbableItem SaplingMedium;
             public GrabbableItem SaplingLarge;
             public GrabbableItem WateringCanPrefab;
+            public GrabbableItem ButterKnifePrefab;
+            public GrabbableItem PruningShearsPrefab;
+            public GrabbableItem HandSawPrefab;
             public GrabbableItem AxePrefab;
+            public PhysicsMaterial SledSkidPhysMat;
+            public PhysicsMaterial SledCargoPhysMat;
+            public BranchSled BranchSledPrefab;
         }
 
         [MenuItem("Tools/Christmas Tree/Setup Tree Nursery & Branch Collection")]
@@ -89,7 +98,7 @@ namespace ChristmasTree.Editor
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
 
-            Debug.Log("[TreeNurserySetup] Built Nursery Wing, Dirt Plots, Sapling Crates, Watering Can, Axe, and FishNet registration.");
+            Debug.Log("[TreeNurserySetup] Built Nursery Wing, Dirt Plots, Sapling Crates, Watering Can, Cutting Tools, Progression, and FishNet registration.");
         }
 
         private static NurseryAssets LoadAndCreateAssets()
@@ -133,6 +142,9 @@ namespace ChristmasTree.Editor
             a.WaterCan = CreateOrUpdateLitMat("Mat_WaterCan", new Color(0.22f, 0.58f, 0.44f), 0.62f, 0.35f, true);
             a.AxeSteel = CreateOrUpdateLitMat("Mat_AxeSteel", new Color(0.76f, 0.80f, 0.86f), 0.80f, 0.88f, true);
             a.AxeHandle = CreateOrUpdateLitMat("Mat_AxeHandle", new Color(0.50f, 0.29f, 0.14f), 0.24f, 0f, true);
+            a.ShearsGrip = CreateOrUpdateLitMat("Mat_ShearsGrip", new Color(0.14f, 0.56f, 0.30f), 0.35f, 0f, true);
+            a.SawHandle = CreateOrUpdateLitMat("Mat_SawHandle", new Color(0.86f, 0.38f, 0.12f), 0.30f, 0f, true);
+            a.LockedCage = CreateOrUpdateTransparentMat("Mat_LockedToolCage", new Color(0.95f, 0.28f, 0.22f, 0.26f));
             a.SaplingPot = CreateOrUpdateLitMat("Mat_SaplingPot", new Color(0.68f, 0.34f, 0.18f), 0.28f, 0f, true);
             a.TagSmall = CreateOrUpdateLitMat("Mat_SaplingTagSmall", new Color(0.25f, 0.85f, 0.36f), 0.45f, 0f, true);
             a.TagMedium = CreateOrUpdateLitMat("Mat_SaplingTagMedium", new Color(0.95f, 0.78f, 0.18f), 0.45f, 0f, true);
@@ -146,7 +158,17 @@ namespace ChristmasTree.Editor
             a.SaplingMedium = CreateSaplingPrefab("Sapling_Medium", "Medium Sapling", TreeSize.Medium, 0.95f, 2, a.TagMedium, a);
             a.SaplingLarge = CreateSaplingPrefab("Sapling_Large", "Large Sapling", TreeSize.Large, 1.20f, 3, a.TagLarge, a);
             a.WateringCanPrefab = CreateWateringCanPrefab(a);
+            a.ButterKnifePrefab = CreateButterKnifePrefab(a);
+            a.PruningShearsPrefab = CreatePruningShearsPrefab(a);
+            a.HandSawPrefab = CreateHandSawPrefab(a);
             a.AxePrefab = CreateAxePrefab(a);
+
+            a.SledSkidPhysMat = CreateOrUpdatePhysMat("PhysMat_SledSkid", 0.04f, 0.04f, PhysicsMaterialCombine.Minimum);
+            a.SledCargoPhysMat = CreateOrUpdatePhysMat("PhysMat_SledCargoBed", 0.95f, 0.95f, PhysicsMaterialCombine.Maximum);
+            ApplyPortableBranchScale(a.BranchSmall, 0.20f);
+            ApplyPortableBranchScale(a.BranchMedium, 0.16f);
+            ApplyPortableBranchScale(a.BranchLarge, 0.13f);
+            a.BranchSledPrefab = CreateBranchSledPrefab(a);
 
             return a;
         }
@@ -648,6 +670,270 @@ namespace ChristmasTree.Editor
             return SaveNetworkItemPrefab(root, "WateringCan");
         }
 
+        private static PhysicsMaterial CreateOrUpdatePhysMat(string assetName, float dynamicFric, float staticFric, PhysicsMaterialCombine combine)
+        {
+            string path = $"{MatFolder}/{assetName}.physicMaterial";
+            PhysicsMaterial pm = AssetDatabase.LoadAssetAtPath<PhysicsMaterial>(path);
+            if (pm == null)
+            {
+                pm = new PhysicsMaterial(assetName);
+                AssetDatabase.CreateAsset(pm, path);
+            }
+            pm.dynamicFriction = dynamicFric;
+            pm.staticFriction = staticFric;
+            pm.bounciness = 0.05f;
+            pm.frictionCombine = combine;
+            pm.bounceCombine = PhysicsMaterialCombine.Minimum;
+            EditorUtility.SetDirty(pm);
+            return pm;
+        }
+
+        private static void ApplyPortableBranchScale(GrabbableItem branchPrefab, float portableScale)
+        {
+            if (branchPrefab == null)
+                return;
+            var so = new SerializedObject(branchPrefab);
+            var prop = so.FindProperty("heldScaleMultiplier");
+            if (prop != null && !Mathf.Approximately(prop.floatValue, portableScale))
+            {
+                prop.floatValue = portableScale;
+                so.ApplyModifiedPropertiesWithoutUndo();
+                EditorUtility.SetDirty(branchPrefab);
+            }
+        }
+
+        private static BranchSled CreateBranchSledPrefab(NurseryAssets assets)
+        {
+            Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            GameObject root = new GameObject("ElfBranchSled");
+
+            Rigidbody rb = root.AddComponent<Rigidbody>();
+            rb.mass = 12f;
+            rb.linearDamping = 2.8f;
+            rb.angularDamping = 3.5f;
+            rb.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
+
+            float[] runnerX = { -0.78f, 0.78f };
+            for (int i = 0; i < runnerX.Length; i++)
+            {
+                GameObject skid = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                skid.name = $"SkiRunner_{i}";
+                skid.transform.SetParent(root.transform, false);
+                skid.transform.localPosition = new Vector3(runnerX[i], 0.08f, 0f);
+                skid.transform.localScale = new Vector3(0.14f, 0.16f, 3.05f);
+                skid.GetComponent<MeshRenderer>().sharedMaterial = assets.SwitchMetal;
+                if (assets.SledSkidPhysMat != null)
+                    skid.GetComponent<BoxCollider>().sharedMaterial = assets.SledSkidPhysMat;
+            }
+
+            GameObject bed = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            bed.name = "CargoBedFloor";
+            bed.transform.SetParent(root.transform, false);
+            bed.transform.localPosition = new Vector3(0f, 0.21f, 0f);
+            bed.transform.localScale = new Vector3(1.95f, 0.10f, 2.85f);
+            bed.GetComponent<MeshRenderer>().sharedMaterial = assets.WoodCrate;
+            if (assets.SledCargoPhysMat != null)
+                bed.GetComponent<BoxCollider>().sharedMaterial = assets.SledCargoPhysMat;
+
+            GameObject leftWall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            leftWall.name = "WallLeft";
+            leftWall.transform.SetParent(root.transform, false);
+            leftWall.transform.localPosition = new Vector3(-0.98f, 0.48f, 0f);
+            leftWall.transform.localScale = new Vector3(0.10f, 0.46f, 2.85f);
+            leftWall.GetComponent<MeshRenderer>().sharedMaterial = assets.StandRed;
+
+            GameObject rightWall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            rightWall.name = "WallRight";
+            rightWall.transform.SetParent(root.transform, false);
+            rightWall.transform.localPosition = new Vector3(0.98f, 0.48f, 0f);
+            rightWall.transform.localScale = new Vector3(0.10f, 0.46f, 2.85f);
+            rightWall.GetComponent<MeshRenderer>().sharedMaterial = assets.StandRed;
+
+            GameObject rearWall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            rearWall.name = "WallRear";
+            rearWall.transform.SetParent(root.transform, false);
+            rearWall.transform.localPosition = new Vector3(0f, 0.44f, -1.42f);
+            rearWall.transform.localScale = new Vector3(2.05f, 0.38f, 0.10f);
+            rearWall.GetComponent<MeshRenderer>().sharedMaterial = assets.CabinWood;
+
+            GameObject frontWall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            frontWall.name = "WallFront";
+            frontWall.transform.SetParent(root.transform, false);
+            frontWall.transform.localPosition = new Vector3(0f, 0.48f, 1.42f);
+            frontWall.transform.localScale = new Vector3(2.05f, 0.46f, 0.10f);
+            frontWall.GetComponent<MeshRenderer>().sharedMaterial = assets.CabinWood;
+
+            GameObject hitchBar = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            hitchBar.name = "TowHitchHandle";
+            hitchBar.transform.SetParent(root.transform, false);
+            hitchBar.transform.localPosition = new Vector3(0f, 0.56f, 1.56f);
+            hitchBar.transform.localScale = new Vector3(0.75f, 0.12f, 0.18f);
+            hitchBar.GetComponent<MeshRenderer>().sharedMaterial = assets.SwitchMetal;
+
+            GameObject hitchPt = new GameObject("HitchPoint");
+            hitchPt.transform.SetParent(root.transform, false);
+            hitchPt.transform.localPosition = new Vector3(0f, 0.56f, 1.66f);
+
+            LineRenderer rope = root.AddComponent<LineRenderer>();
+            rope.useWorldSpace = true;
+            rope.positionCount = 2;
+            rope.startWidth = 0.04f;
+            rope.endWidth = 0.03f;
+            rope.numCapVertices = 4;
+            rope.sharedMaterial = assets.StandRed;
+            rope.enabled = false;
+
+            CreateWorldLabel(
+                root.transform,
+                new Vector3(0f, 0.92f, 1.48f),
+                "BRANCH SLED",
+                font,
+                new Vector2(1.25f, 0.36f),
+                26,
+                Color.white,
+                new Color(0.55f, 0.14f, 0.14f, 0.92f),
+                180f);
+
+            BranchSled sled = root.AddComponent<BranchSled>();
+            sled.Configure(rb, hitchPt.transform, rope);
+
+            if (root.GetComponent<NetworkObject>() == null)
+                root.AddComponent<NetworkObject>();
+            if (!root.TryGetComponent<NetworkTransform>(out NetworkTransform nt))
+                nt = root.AddComponent<NetworkTransform>();
+            nt.SetSynchronizeScale(false);
+
+            string path = $"{PrefabFolder}/ElfBranchSled.prefab";
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(path) != null)
+                AssetDatabase.DeleteAsset(path);
+            GameObject saved = PrefabUtility.SaveAsPrefabAsset(root, path);
+            UnityEngine.Object.DestroyImmediate(root);
+            return saved.GetComponent<BranchSled>();
+        }
+
+        private static GrabbableItem CreateButterKnifePrefab(NurseryAssets assets)
+        {
+            GameObject visual = new GameObject("Visual");
+            CreateVisualBox("Handle", visual.transform, assets.CabinWood, new Vector3(0f, 0.11f, 0f), new Vector3(0.05f, 0.22f, 0.06f));
+            CreateVisualBox("Bolster", visual.transform, assets.SwitchMetal, new Vector3(0f, 0.23f, 0f), new Vector3(0.055f, 0.03f, 0.065f));
+            CreateVisualBox("Blade", visual.transform, assets.AxeSteel, new Vector3(0f, 0.39f, 0.005f), new Vector3(0.018f, 0.30f, 0.075f));
+            CreateVisualBox("RoundedTip", visual.transform, assets.AxeSteel, new Vector3(0f, 0.54f, 0.005f), new Vector3(0.016f, 0.04f, 0.055f));
+
+            return BuildCuttingToolPrefab(
+                "ButterKnife",
+                "Butter Knife",
+                NurseryToolType.ButterKnife,
+                0.7f,
+                new Vector3(0f, 0.28f, 0f),
+                new Vector3(0.14f, 0.58f, 0.16f),
+                new Vector3(0.32f, -0.18f, 0.85f),
+                new Vector3(58f, -12f, 0f),
+                11.0f,
+                visual);
+        }
+
+        private static GrabbableItem CreatePruningShearsPrefab(NurseryAssets assets)
+        {
+            GameObject visual = new GameObject("Visual");
+            CreateVisualBox("GripLeft", visual.transform, assets.ShearsGrip, new Vector3(-0.045f, 0.14f, 0f), new Vector3(0.045f, 0.28f, 0.05f), Quaternion.Euler(0f, 0f, -12f));
+            CreateVisualBox("GripRight", visual.transform, assets.ShearsGrip, new Vector3(0.045f, 0.14f, 0f), new Vector3(0.045f, 0.28f, 0.05f), Quaternion.Euler(0f, 0f, 12f));
+            CreateVisualBox("Pivot", visual.transform, assets.SwitchMetal, new Vector3(0f, 0.27f, 0f), new Vector3(0.065f, 0.05f, 0.055f));
+            CreateVisualBox("JawLeft", visual.transform, assets.AxeSteel, new Vector3(-0.02f, 0.39f, 0.01f), new Vector3(0.035f, 0.22f, 0.035f), Quaternion.Euler(0f, 0f, 10f));
+            CreateVisualBox("JawRight", visual.transform, assets.AxeSteel, new Vector3(0.02f, 0.39f, -0.01f), new Vector3(0.035f, 0.22f, 0.035f), Quaternion.Euler(0f, 0f, -10f));
+
+            return BuildCuttingToolPrefab(
+                "PruningShears",
+                "Pruning Shears",
+                NurseryToolType.PruningShears,
+                0.9f,
+                new Vector3(0f, 0.25f, 0f),
+                new Vector3(0.18f, 0.52f, 0.16f),
+                new Vector3(0.32f, -0.18f, 0.88f),
+                new Vector3(64f, -10f, 0f),
+                10.0f,
+                visual);
+        }
+
+        private static GrabbableItem CreateHandSawPrefab(NurseryAssets assets)
+        {
+            GameObject visual = new GameObject("Visual");
+            CreateVisualBox("GripBack", visual.transform, assets.SawHandle, new Vector3(0f, 0.11f, -0.08f), new Vector3(0.06f, 0.22f, 0.055f));
+            CreateVisualBox("GripTop", visual.transform, assets.SawHandle, new Vector3(0f, 0.20f, 0f), new Vector3(0.06f, 0.05f, 0.18f));
+            CreateVisualBox("GripBottom", visual.transform, assets.SawHandle, new Vector3(0f, 0.02f, 0f), new Vector3(0.06f, 0.05f, 0.18f));
+            CreateVisualBox("GripFront", visual.transform, assets.SawHandle, new Vector3(0f, 0.11f, 0.08f), new Vector3(0.065f, 0.22f, 0.06f));
+            CreateVisualBox("SawBlade", visual.transform, assets.AxeSteel, new Vector3(0f, 0.12f, 0.42f), new Vector3(0.018f, 0.16f, 0.62f));
+            CreateVisualBox("SawTeeth", visual.transform, assets.SwitchMetal, new Vector3(0f, 0.035f, 0.42f), new Vector3(0.022f, 0.025f, 0.60f));
+
+            return BuildCuttingToolPrefab(
+                "HandSaw",
+                "Hand Saw",
+                NurseryToolType.HandSaw,
+                1.2f,
+                new Vector3(0f, 0.12f, 0.34f),
+                new Vector3(0.16f, 0.26f, 0.86f),
+                new Vector3(0.34f, -0.20f, 0.90f),
+                new Vector3(4f, -6f, 0f),
+                9.5f,
+                visual);
+        }
+
+        private static GameObject CreateVisualBox(string name, Transform parent, Material mat, Vector3 localPos, Vector3 localScale, Quaternion localRot = default)
+        {
+            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.name = name;
+            UnityEngine.Object.DestroyImmediate(go.GetComponent<Collider>());
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            go.transform.localRotation = localRot == default ? Quaternion.identity : localRot;
+            go.transform.localScale = localScale;
+            go.GetComponent<MeshRenderer>().sharedMaterial = mat;
+            return go;
+        }
+
+        private static GrabbableItem BuildCuttingToolPrefab(
+            string prefabName,
+            string displayName,
+            NurseryToolType toolType,
+            float mass,
+            Vector3 colCenter,
+            Vector3 colSize,
+            Vector3 holdOffset,
+            Vector3 holdEuler,
+            float throwForce,
+            GameObject visual)
+        {
+            GameObject root = new GameObject(prefabName);
+            visual.transform.SetParent(root.transform, false);
+
+            Rigidbody rb = root.AddComponent<Rigidbody>();
+            rb.mass = mass;
+            rb.linearDamping = 0.7f;
+            rb.angularDamping = 0.85f;
+
+            BoxCollider col = root.AddComponent<BoxCollider>();
+            col.center = colCenter;
+            col.size = colSize;
+
+            GrabbableItem item = root.AddComponent<GrabbableItem>();
+            item.Configure(
+                displayName,
+                ItemCategory.Tool,
+                SocketType.None,
+                holdOffset,
+                holdEuler,
+                throwForce,
+                false,
+                visual.transform,
+                Array.Empty<AttachSocket>(),
+                Array.Empty<GlowableVisual>(),
+                1f);
+
+            NurseryTool tool = root.AddComponent<NurseryTool>();
+            tool.Configure(toolType, item, null, Vector3.zero, Quaternion.identity);
+
+            return SaveNetworkItemPrefab(root, prefabName);
+        }
+
         private static GrabbableItem CreateAxePrefab(NurseryAssets assets)
         {
             GameObject root = new GameObject("WoodcutterAxe");
@@ -925,7 +1211,14 @@ namespace ChristmasTree.Editor
             for (int i = 0; i < plotPositions.Length; i++)
                 BuildGrowPlot(area.transform, i, plotPositions[i], font, assets);
 
-            BuildToolWorkbench(area.transform, new Vector3(54f, 0f, 26f), font, assets);
+            BuildToolWorkbench(area.transform, new Vector3(55.5f, 0f, 27.5f), font, assets);
+
+            if (assets.BranchSledPrefab != null)
+            {
+                GameObject sledInst = (GameObject)PrefabUtility.InstantiatePrefab(assets.BranchSledPrefab.gameObject, area.transform);
+                sledInst.name = "ElfBranchSled";
+                sledInst.transform.SetPositionAndRotation(new Vector3(53.5f, 0.28f, 12.5f), Quaternion.Euler(0f, 90f, 0f));
+            }
         }
 
         private static void BuildArchwayAndSigns(Transform parent, Font font, NurseryAssets assets)
@@ -1303,11 +1596,11 @@ namespace ChristmasTree.Editor
             top.name = "TableTop";
             top.transform.SetParent(bench.transform, false);
             top.transform.localPosition = new Vector3(0f, 0.95f, 0f);
-            top.transform.localScale = new Vector3(5.2f, 0.14f, 1.8f);
+            top.transform.localScale = new Vector3(9.8f, 0.14f, 2.0f);
             top.GetComponent<MeshRenderer>().sharedMaterial = assets.WoodCrate;
 
-            float[] lx = { -2.3f, 2.3f };
-            float[] lz = { -0.7f, 0.7f };
+            float[] lx = { -4.4f, 4.4f };
+            float[] lz = { -0.78f, 0.78f };
             for (int ix = 0; ix < lx.Length; ix++)
             for (int iz = 0; iz < lz.Length; iz++)
             {
@@ -1322,7 +1615,7 @@ namespace ChristmasTree.Editor
             GameObject barrel = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             barrel.name = "WaterBarrel";
             barrel.transform.SetParent(bench.transform, false);
-            barrel.transform.localPosition = new Vector3(-3.6f, 0.65f, 0f);
+            barrel.transform.localPosition = new Vector3(-5.85f, 0.65f, 0f);
             barrel.transform.localScale = new Vector3(1.2f, 0.65f, 1.2f);
             barrel.GetComponent<MeshRenderer>().sharedMaterial = assets.CabinWood;
 
@@ -1330,31 +1623,32 @@ namespace ChristmasTree.Editor
             waterSurface.name = "BarrelWater";
             UnityEngine.Object.DestroyImmediate(waterSurface.GetComponent<Collider>());
             waterSurface.transform.SetParent(bench.transform, false);
-            waterSurface.transform.localPosition = new Vector3(-3.6f, 1.28f, 0f);
+            waterSurface.transform.localPosition = new Vector3(-5.85f, 1.28f, 0f);
             waterSurface.transform.localScale = new Vector3(1.06f, 0.03f, 1.06f);
             waterSurface.GetComponent<MeshRenderer>().sharedMaterial = assets.WaterDrop;
 
             GameObject guideBoard = GameObject.CreatePrimitive(PrimitiveType.Cube);
             guideBoard.name = "NurseryGuideBoard";
             guideBoard.transform.SetParent(bench.transform, false);
-            guideBoard.transform.localPosition = new Vector3(0f, 2.25f, 0.85f);
-            guideBoard.transform.localScale = new Vector3(3.6f, 1.45f, 0.10f);
+            guideBoard.transform.localPosition = new Vector3(0f, 2.45f, 0.92f);
+            guideBoard.transform.localScale = new Vector3(6.6f, 1.55f, 0.10f);
             guideBoard.GetComponent<MeshRenderer>().sharedMaterial = assets.SnowCap;
 
-            CreateWorldLabel(
+            Text progressionBoardLabel = CreateWorldLabel(
                 bench.transform,
-                new Vector3(0f, 2.25f, 0.78f),
-                "NURSERY WORKBENCH\n1. Grab Sapling from Crates & Plant in Dirt\n2. Water with Watering Can -> Wait ~45-60s\n3. Chop Grown Branches with Axe!",
+                new Vector3(0f, 2.45f, 0.85f),
+                "NURSERY WORKBENCH & CUTTING TOOLS\nBranches Cut: 0  |  Next: Pruning Shears (0/2)\nStarter: Butter Knife (Scramble) -> Shears (Pinch) -> Saw (Sweep) -> Axe (Strike)",
                 font,
-                new Vector2(3.45f, 1.35f),
+                new Vector2(6.4f, 1.45f),
                 32,
                 Color.black,
                 new Color(1f, 0.96f, 0.84f, 0.96f),
                 0f);
 
             var toolsList = new List<NurseryTool>();
+            var progressionEntries = new List<NurseryProgressionManager.WorkbenchToolEntry>();
 
-            Vector3[] canOffsets = { new Vector3(-1.7f, 1.03f, 0f), new Vector3(-0.7f, 1.03f, 0f) };
+            Vector3[] canOffsets = { new Vector3(-4.2f, 1.03f, 0f), new Vector3(-3.1f, 1.03f, 0f) };
             for (int i = 0; i < canOffsets.Length; i++)
             {
                 if (assets.WateringCanPrefab == null)
@@ -1371,27 +1665,81 @@ namespace ChristmasTree.Editor
                 }
             }
 
-            Vector3[] axeOffsets = { new Vector3(0.8f, 1.08f, 0f), new Vector3(1.8f, 1.08f, 0f) };
-            for (int i = 0; i < axeOffsets.Length; i++)
+            CreateWorldLabel(
+                bench.transform,
+                new Vector3(-1.35f, 1.45f, 0.55f),
+                "STARTER\nBUTTER KNIFE",
+                font,
+                new Vector2(1.25f, 0.42f),
+                24,
+                new Color(0.55f, 1f, 0.62f, 1f),
+                new Color(0.08f, 0.14f, 0.10f, 0.90f),
+                0f);
+
+            Vector3[] knifeOffsets = { new Vector3(-1.75f, 1.08f, -0.25f), new Vector3(-0.95f, 1.08f, -0.25f) };
+            for (int i = 0; i < knifeOffsets.Length; i++)
             {
-                if (assets.AxePrefab == null)
+                if (assets.ButterKnifePrefab == null)
                     continue;
-                Vector3 wp = bench.transform.TransformPoint(axeOffsets[i]);
-                Quaternion wr = Quaternion.Euler(90f, 15f * i, 0f);
-                GameObject inst = (GameObject)PrefabUtility.InstantiatePrefab(assets.AxePrefab.gameObject, bench.transform);
-                inst.name = $"WoodcutterAxe_{i + 1}";
-                inst.transform.SetPositionAndRotation(wp, wr);
-                if (inst.TryGetComponent<NurseryTool>(out NurseryTool nt))
+                NurseryTool nt = SpawnBenchCuttingTool(
+                    assets.ButterKnifePrefab,
+                    $"ButterKnife_{i + 1}",
+                    NurseryToolType.ButterKnife,
+                    bench.transform,
+                    knifeOffsets[i],
+                    Quaternion.Euler(90f, 10f * i, 0f));
+                if (nt != null)
                 {
-                    nt.Configure(NurseryToolType.Axe, inst.GetComponent<GrabbableItem>(), null, wp, wr);
                     toolsList.Add(nt);
+                    progressionEntries.Add(new NurseryProgressionManager.WorkbenchToolEntry
+                    {
+                        tool = nt,
+                        stand = null,
+                        requiredCuts = 0
+                    });
                 }
             }
+
+            SpawnUnlockableBenchSlot(
+                bench.transform,
+                assets.PruningShearsPrefab,
+                "PruningShears_1",
+                NurseryToolType.PruningShears,
+                new Vector3(0.25f, 1.08f, -0.22f),
+                Quaternion.Euler(90f, 0f, 0f),
+                font,
+                assets,
+                toolsList,
+                progressionEntries);
+
+            SpawnUnlockableBenchSlot(
+                bench.transform,
+                assets.HandSawPrefab,
+                "HandSaw_1",
+                NurseryToolType.HandSaw,
+                new Vector3(1.55f, 1.12f, 0.30f),
+                Quaternion.Euler(0f, 180f, 90f),
+                font,
+                assets,
+                toolsList,
+                progressionEntries);
+
+            SpawnUnlockableBenchSlot(
+                bench.transform,
+                assets.AxePrefab,
+                "WoodcutterAxe_1",
+                NurseryToolType.Axe,
+                new Vector3(2.85f, 1.10f, -0.32f),
+                Quaternion.Euler(90f, 12f, 0f),
+                font,
+                assets,
+                toolsList,
+                progressionEntries);
 
             GameObject resetBtn = GameObject.CreatePrimitive(PrimitiveType.Cube);
             resetBtn.name = "ResetToolsButton";
             resetBtn.transform.SetParent(bench.transform, false);
-            resetBtn.transform.localPosition = new Vector3(2.9f, 0.98f, 0f);
+            resetBtn.transform.localPosition = new Vector3(4.25f, 1.06f, 0f);
             resetBtn.transform.localScale = new Vector3(0.55f, 0.22f, 0.55f);
             resetBtn.GetComponent<MeshRenderer>().sharedMaterial = assets.StandRed;
             if (resetBtn.GetComponent<NetworkObject>() == null)
@@ -1400,15 +1748,98 @@ namespace ChristmasTree.Editor
             resetComp.Configure(toolsList.ToArray());
 
             CreateWorldLabel(
-                resetBtn.transform,
-                new Vector3(0f, 1.8f, 0f),
+                bench.transform,
+                new Vector3(4.25f, 1.60f, 0f),
                 "RETURN TOOLS",
                 font,
-                new Vector2(1.4f, 0.45f),
-                28,
+                new Vector2(1.15f, 0.40f),
+                24,
                 Color.white,
                 new Color(0.55f, 0.14f, 0.14f, 0.90f),
                 0f);
+
+            GameObject progGo = new GameObject("NurseryProgression");
+            progGo.transform.SetParent(parent, false);
+            progGo.AddComponent<NetworkObject>();
+            NurseryProgressionManager progMgr = progGo.AddComponent<NurseryProgressionManager>();
+            progMgr.Configure(progressionEntries.ToArray(), progressionBoardLabel);
+        }
+
+        private static NurseryTool SpawnBenchCuttingTool(
+            GrabbableItem prefab,
+            string instanceName,
+            NurseryToolType type,
+            Transform bench,
+            Vector3 localPos,
+            Quaternion localRot)
+        {
+            Vector3 wp = bench.TransformPoint(localPos);
+            Quaternion wr = bench.rotation * localRot;
+            GameObject inst = (GameObject)PrefabUtility.InstantiatePrefab(prefab.gameObject, bench);
+            inst.name = instanceName;
+            inst.transform.SetPositionAndRotation(wp, wr);
+            if (!inst.TryGetComponent<NurseryTool>(out NurseryTool nt))
+                return null;
+            nt.Configure(type, inst.GetComponent<GrabbableItem>(), null, wp, wr);
+            return nt;
+        }
+
+        private static void SpawnUnlockableBenchSlot(
+            Transform bench,
+            GrabbableItem prefab,
+            string instanceName,
+            NurseryToolType type,
+            Vector3 localPos,
+            Quaternion localRot,
+            Font font,
+            NurseryAssets assets,
+            List<NurseryTool> toolsList,
+            List<NurseryProgressionManager.WorkbenchToolEntry> progressionEntries)
+        {
+            if (prefab == null)
+                return;
+
+            NurseryTool tool = SpawnBenchCuttingTool(prefab, instanceName, type, bench, localPos, localRot);
+            if (tool == null)
+                return;
+
+            int reqCuts = NurseryDefaults.GetUnlockCutsRequired(type);
+            toolsList.Add(tool);
+
+            GameObject standGo = new GameObject($"Stand_{instanceName}");
+            standGo.transform.SetParent(bench, false);
+            standGo.transform.localPosition = new Vector3(localPos.x, 1.24f, 0f);
+
+            GameObject cage = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            cage.name = "LockedCage";
+            cage.transform.SetParent(standGo.transform, false);
+            cage.transform.localPosition = Vector3.zero;
+            cage.transform.localScale = new Vector3(0.95f, 0.48f, 1.30f);
+            MeshRenderer cageMr = cage.GetComponent<MeshRenderer>();
+            cageMr.sharedMaterial = assets.LockedCage;
+            BoxCollider cageCol = cage.GetComponent<BoxCollider>();
+
+            Text plaque = CreateWorldLabel(
+                standGo.transform,
+                new Vector3(0f, 0.36f, 0.55f),
+                $"{NurseryDefaults.GetToolDisplayName(type).ToUpperInvariant()}\nLOCKED (0/{reqCuts})",
+                font,
+                new Vector2(1.25f, 0.44f),
+                24,
+                new Color(1f, 0.72f, 0.45f, 1f),
+                new Color(0.12f, 0.08f, 0.10f, 0.90f),
+                0f);
+
+            LockedToolStand stand = cage.AddComponent<LockedToolStand>();
+            stand.Configure(type, reqCuts, cageMr, cageCol, plaque);
+            stand.ApplyProgress(0);
+
+            progressionEntries.Add(new NurseryProgressionManager.WorkbenchToolEntry
+            {
+                tool = tool,
+                stand = stand,
+                requiredCuts = reqCuts
+            });
         }
 
         private static void UpdateHudIntroText()

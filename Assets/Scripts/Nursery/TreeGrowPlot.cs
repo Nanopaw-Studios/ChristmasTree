@@ -95,7 +95,7 @@ namespace ChristmasTree.Nursery
                     PlotPhase.Empty => $"{plotName}: Empty — Grab a Sapling to Plant",
                     PlotPhase.PlantedDry => $"{plotName}: {SizeLabel} Sapling — Grab Watering Can to Water",
                     PlotPhase.Growing => $"{plotName}: Growing {SizeLabel} Tree ({Mathf.RoundToInt(CurrentProgressClamped * 100f)}% — {GetRemainingSeconds()}s)",
-                    PlotPhase.Grown => $"{plotName}: {SizeLabel} Tree Ready — Grab Axe to Chop ({GetRemainingBranchCount()}/{GetTotalBranchCount()} left)",
+                    PlotPhase.Grown => $"{plotName}: {SizeLabel} Tree Ready — Grab Cutting Tool ({GetRemainingBranchCount()}/{GetTotalBranchCount()} left)",
                     PlotPhase.Clearing => $"{plotName}: Clearing Stump...",
                     _ => plotName
                 };
@@ -401,6 +401,37 @@ namespace ChristmasTree.Nursery
             }
         }
 
+        public void RequestChopHitFx(int branchIndex)
+        {
+            if (!CanChopBranch(branchIndex))
+                return;
+
+            if (!IsSpawned)
+            {
+                SizeTreeRig rig = GetRig(CurrentSize.Value);
+                HarvestableBranch branch = rig.branches[branchIndex];
+                PlayChopChipsAt(branch != null ? branch.CutWorldPosition : transform.position + Vector3.up * 2f);
+            }
+            else
+            {
+                ChopHitFxServerRpc(branchIndex);
+            }
+        }
+
+        [ServerRpc(RequireOwnership = false)]
+        private void ChopHitFxServerRpc(int branchIndex)
+        {
+            if (!CanChopBranch(branchIndex))
+                return;
+            SizeTreeRig rig = GetRig(CurrentSize.Value);
+            HarvestableBranch branch = rig.branches[branchIndex];
+            Vector3 chopPos = branch != null ? branch.CutWorldPosition : transform.position + Vector3.up * 2f;
+            PlayChopChipsObserversRpc(chopPos);
+        }
+
+        [ObserversRpc]
+        private void PlayChopChipsObserversRpc(Vector3 chopPos) => PlayChopChipsAt(chopPos);
+
         public void RequestChopBranch(int branchIndex)
         {
             if (!CanChopBranch(branchIndex))
@@ -428,6 +459,7 @@ namespace ChristmasTree.Nursery
             Vector3 chopWorldPos = branch != null ? branch.CutWorldPosition : transform.position + Vector3.up * 2f;
 
             HarvestedMask.Value |= (1 << branchIndex);
+            NurseryProgressionManager.Instance?.ServerRecordBranchCut();
 
             SpawnBranchItem(CurrentSize.Value, branch, _spawnedBranchOrder);
             _spawnedBranchOrder++;
@@ -500,8 +532,8 @@ namespace ChristmasTree.Nursery
             {
                 rb.isKinematic = false;
                 rb.useGravity = true;
-                rb.linearVelocity = outwardDir * 1.8f + Vector3.up * 2.1f;
-                rb.angularVelocity = new Vector3(0f, UnityEngine.Random.Range(-1.2f, 1.2f), 0f);
+                rb.linearVelocity = outwardDir * 1.35f + Vector3.up * 2.2f;
+                rb.angularVelocity = new Vector3(0f, UnityEngine.Random.Range(-1.0f, 1.0f), 0f);
             }
 
             if (IsSpawned && spawned.TryGetComponent<NetworkObject>(out NetworkObject nob))
@@ -512,10 +544,10 @@ namespace ChristmasTree.Nursery
         {
             float clearanceLen = size switch
             {
-                TreeSize.Small => 10.5f,
-                TreeSize.Medium => 15.0f,
-                TreeSize.Large => 20.5f,
-                _ => 10.5f
+                TreeSize.Small => 2.4f,
+                TreeSize.Medium => 2.8f,
+                TreeSize.Large => 3.2f,
+                _ => 2.8f
             };
 
             Vector3 origin = transform.position + Vector3.up * 1.8f;
@@ -556,8 +588,8 @@ namespace ChristmasTree.Nursery
 
             float yawJitter = ((orderIndex % 3) - 1) * 10f;
             outwardDir = (Quaternion.Euler(0f, yawJitter, 0f) * bestDir).normalized;
-            float yOffset = 1.35f + (orderIndex % 3) * 1.15f;
-            spawnPos = transform.position + outwardDir * 2.55f + Vector3.up * yOffset;
+            float yOffset = 1.15f + (orderIndex % 3) * 0.45f;
+            spawnPos = transform.position + outwardDir * 1.65f + Vector3.up * yOffset;
             spawnRot = Quaternion.LookRotation(outwardDir, Vector3.up);
         }
 
@@ -597,13 +629,18 @@ namespace ChristmasTree.Nursery
             NurseryAudio.EnsureInstance().PlayTreeGrown();
         }
 
-        private void PlayChopFxLocal(Vector3 chopPos)
+        private void PlayChopChipsAt(Vector3 chopPos)
         {
             if (chopChipsFx != null)
             {
                 chopChipsFx.transform.position = chopPos;
                 chopChipsFx.Play();
             }
+        }
+
+        private void PlayChopFxLocal(Vector3 chopPos)
+        {
+            PlayChopChipsAt(chopPos);
             NurseryAudio.EnsureInstance().PlayAxeChop();
         }
 
@@ -748,7 +785,7 @@ namespace ChristmasTree.Nursery
                     statusText.color = new Color(0.50f, 1f, 0.58f);
                     break;
                 case PlotPhase.Grown:
-                    statusText.text = $"{SizeLabel.ToUpper()} TREE READY\nCHOP BRANCHES ({GetRemainingBranchCount()}/{GetTotalBranchCount()})";
+                    statusText.text = $"{SizeLabel.ToUpper()} TREE READY\nCUT BRANCHES ({GetRemainingBranchCount()}/{GetTotalBranchCount()})";
                     statusText.color = new Color(1f, 0.88f, 0.35f);
                     break;
                 case PlotPhase.Clearing:
@@ -830,7 +867,7 @@ namespace ChristmasTree.Nursery
                     hud.ShowToast($"Growing {SizeLabel} Tree — {GetRemainingSeconds()}s remaining", 2.0f);
                     break;
                 case PlotPhase.Grown:
-                    hud.ShowToast("Grab an Axe from the Workbench and click the branches to chop them!", 2.4f);
+                    hud.ShowToast("Grab a Cutting Tool from the Workbench and click a branch to start cutting!", 2.4f);
                     break;
             }
         }

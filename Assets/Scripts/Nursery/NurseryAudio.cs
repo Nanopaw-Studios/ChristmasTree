@@ -12,7 +12,13 @@ namespace ChristmasTree.Nursery
         private AudioClip _grownClip;
         private AudioClip _axeSwingClip;
         private AudioClip _axeChopClip;
+        private AudioClip _axeCleaveClip;
+        private AudioClip _knifeScrapeClip;
+        private AudioClip _knifeSlipClip;
+        private AudioClip _shearsSnapClip;
+        private AudioClip _sawStrokeClip;
         private AudioClip _stumpClearClip;
+        private AudioClip _unlockClip;
 
         public static NurseryAudio EnsureInstance()
         {
@@ -90,10 +96,55 @@ namespace ChristmasTree.Nursery
                 return wood + crack;
             });
 
+            _axeCleaveClip = CreateTone("SFX_AxeCleave", 0.32f, t =>
+            {
+                float bass = Mathf.Sin(2f * Mathf.PI * Mathf.Lerp(230f, 52f, Mathf.Clamp01(t * 7f)) * t) * Mathf.Exp(-10f * t) * 0.72f;
+                float snap = Mathf.Sin(t * 10500f) * Mathf.Exp(-20f * t) * 0.40f;
+                return bass + snap;
+            });
+
+            _knifeScrapeClip = CreateTone("SFX_KnifeScrape", 0.10f, t =>
+            {
+                float env = Mathf.Sin(Mathf.PI * Mathf.Clamp01(t / 0.10f));
+                float metal = Mathf.Sin(2f * Mathf.PI * Mathf.Lerp(1600f, 2300f, t / 0.10f) * t) * 0.18f;
+                float rasp = Mathf.Sin(t * 9600f) * 0.22f;
+                return (metal + rasp) * env;
+            });
+
+            _knifeSlipClip = CreateTone("SFX_KnifeSlip", 0.22f, t =>
+            {
+                float ping = Mathf.Sin(2f * Mathf.PI * Mathf.Lerp(980f, 420f, t / 0.22f) * t) * Mathf.Exp(-12f * t) * 0.38f;
+                return ping;
+            });
+
+            _shearsSnapClip = CreateTone("SFX_ShearsSnap", 0.14f, t =>
+            {
+                float click = Mathf.Sin(2f * Mathf.PI * 1950f * t) * Mathf.Exp(-34f * t) * 0.45f;
+                float snip = Mathf.Sin(t * 11200f) * Mathf.Exp(-28f * t) * 0.35f;
+                float wood = Mathf.Sin(2f * Mathf.PI * 240f * t) * Mathf.Exp(-18f * t) * 0.25f;
+                return click + snip + wood;
+            });
+
+            _sawStrokeClip = CreateTone("SFX_SawStroke", 0.18f, t =>
+            {
+                float env = Mathf.Sin(Mathf.PI * Mathf.Clamp01(t / 0.18f));
+                float teeth = Mathf.Sin(2f * Mathf.PI * 360f * t + Mathf.Sin(t * 280f) * 2.5f) * 0.22f;
+                float grit = Mathf.Sin(t * 7800f) * 0.24f;
+                return (teeth + grit) * env;
+            });
+
             _stumpClearClip = CreateTone("SFX_StumpClear", 0.28f, t =>
             {
                 float f = Mathf.Lerp(280f, 140f, t / 0.28f);
                 return Mathf.Sin(2f * Mathf.PI * f * t) * Mathf.Exp(-8f * t) * 0.35f;
+            });
+
+            _unlockClip = CreateTone("SFX_ToolUnlocked", 0.65f, t =>
+            {
+                float f = t < 0.13f ? 523.25f : (t < 0.26f ? 659.25f : (t < 0.39f ? 783.99f : 1046.50f));
+                float seg = t < 0.39f ? (t % 0.13f) : (t - 0.39f);
+                float wave = Mathf.Sin(2f * Mathf.PI * f * t) * 0.30f + Mathf.Sin(2f * Mathf.PI * f * 2f * t) * 0.10f;
+                return wave * Mathf.Exp(-5.0f * seg);
             });
         }
 
@@ -117,7 +168,13 @@ namespace ChristmasTree.Nursery
         public void PlayTreeGrown() => Play(_grownClip, 0.98f, 1.04f, 0.70f);
         public void PlayAxeSwing() => Play(_axeSwingClip, 0.92f, 1.08f, 0.60f);
         public void PlayAxeChop() => Play(_axeChopClip, 0.90f, 1.12f, 0.85f);
+        public void PlayAxeCleave() => Play(_axeCleaveClip, 0.94f, 1.06f, 0.90f);
+        public void PlayKnifeScrape() => Play(_knifeScrapeClip, 0.92f, 1.12f, 0.68f);
+        public void PlayKnifeSlip() => Play(_knifeSlipClip, 0.90f, 1.08f, 0.62f);
+        public void PlayShearsSnap() => Play(_shearsSnapClip, 0.92f, 1.10f, 0.82f);
+        public void PlaySawStroke() => Play(_sawStrokeClip, 0.88f, 1.14f, 0.72f);
         public void PlayStumpClear() => Play(_stumpClearClip, 0.95f, 1.05f, 0.60f);
+        public void PlayToolUnlocked() => Play(_unlockClip, 0.99f, 1.01f, 0.78f);
 
         private void Play(AudioClip clip, float minPitch, float maxPitch, float volume)
         {

@@ -50,10 +50,24 @@ namespace ChristmasTree
         private Vector3 _sleepCamWorldPos;
         private float _fatigueSpeedMultiplier = 1f;
         private float _fatigueSwayAmplitude;
+        private bool _minigameLocked;
 
         public bool IsSleepLocked => _sleepLocked;
+        public bool IsMinigameLocked => _minigameLocked;
 
         public void SetHeldItemRadius(float radius) => _heldItemRadius = Mathf.Max(0f, radius);
+
+        public void SetMinigameLocked(bool locked)
+        {
+            _minigameLocked = locked;
+            if (locked)
+            {
+                _moveInput = Vector2.zero;
+                _sprintHeld = false;
+                _jumpQueued = false;
+                _pendingBoostVy = 0f;
+            }
+        }
 
         public void SetFatigueEffects(float speedMultiplier, float swayAmplitude)
         {
@@ -216,7 +230,7 @@ namespace ChristmasTree
             if (IsRemoteProxy)
                 return;
 
-            if (_sleepLocked || !_controlsEnabled)
+            if (_sleepLocked || !_controlsEnabled || _minigameLocked)
             {
                 _moveInput = Vector2.zero;
                 _sprintHeld = false;
@@ -348,7 +362,8 @@ namespace ChristmasTree
             Vector3 fwd = yawRot * Vector3.forward;
             Vector3 right = yawRot * Vector3.right;
 
-            if (_controlsEnabled && _activeLadder != null && (!_isGrounded || _moveInput.y > 0.05f || _jumpQueued))
+            bool allowMove = _controlsEnabled && !_minigameLocked;
+            if (allowMove && _activeLadder != null && (!_isGrounded || _moveInput.y > 0.05f || _jumpQueued))
             {
                 if (_jumpQueued)
                 {
@@ -376,7 +391,7 @@ namespace ChristmasTree
             }
 
             float speed = (_sprintHeld ? sprintSpeed : walkSpeed) * _fatigueSpeedMultiplier;
-            Vector3 targetHoriz = _controlsEnabled ? (fwd * _moveInput.y + right * _moveInput.x) * speed : Vector3.zero;
+            Vector3 targetHoriz = allowMove ? (fwd * _moveInput.y + right * _moveInput.x) * speed : Vector3.zero;
             Vector3 currentVel = hips.linearVelocity;
             Vector3 newHoriz = Vector3.Lerp(new Vector3(currentVel.x, 0f, currentVel.z), targetHoriz, Time.fixedDeltaTime * 22f);
 
@@ -391,7 +406,7 @@ namespace ChristmasTree
                 _jumpedForNetwork = true;
                 jumpedOrBoosted = true;
             }
-            else if (_controlsEnabled && _jumpQueued && _isGrounded)
+            else if (allowMove && _jumpQueued && _isGrounded)
             {
                 vy = Mathf.Sqrt(jumpHeight * 2f * 9.81f);
                 _jumpGraceUntil = Time.time + 0.25f;

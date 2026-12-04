@@ -235,7 +235,7 @@ MonoBehaviour:
   _spectatorInterpolation: 2
   _enableTeleport: 0
   _teleportThreshold: 1
-  <PrefabId>k__BackingField: 13
+  <PrefabId>k__BackingField: 21
   <SpawnableCollectionId>k__BackingField: 0
   <AssetPathHash>k__BackingField: 12079513614111762377
   SceneId: 0
@@ -263,7 +263,7 @@ MonoBehaviour:
   _initializeOrder: 0
   _preventDespawnOnDisconnect: 0
   _defaultDespawnType: 0
-  _initializedTimestamp: -8584052323083670583
+  _initializedTimestamp: -8584052280671249416
 --- !u!114 &454554518075388496
 MonoBehaviour:
   m_ObjectHideFlags: 0

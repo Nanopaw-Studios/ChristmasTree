@@ -251,6 +251,7 @@ GameObject:
   - component: {fileID: 8290099240396518794}
   - component: {fileID: 5471458458733310108}
   - component: {fileID: 4417409600931190054}
+  - component: {fileID: 3669175661436519927}
   m_Layer: 0
   m_Name: Bauble_Blue
   m_TagString: Untagged
@@ -473,3 +474,21 @@ MonoBehaviour:
   _networkObjectCache: {fileID: 8290099240396518794}
   grabbableItem: {fileID: 0}
   rb: {fileID: 0}
+--- !u!114 &3669175661436519927
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6944850984628453587}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5fea29bb7c508c244a1f805a5fd3fc4d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Outline
+  outlineMode: 1
+  outlineColor: {r: 1, g: 0.92, b: 0.45, a: 1}
+  outlineWidth: 4
+  precomputeOutline: 0
+  bakeKeys: []
+  bakeValues: []

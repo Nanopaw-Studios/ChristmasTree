@@ -16,7 +16,8 @@ namespace ChristmasTree
         [SerializeField] private TreeStateTracker treeState;
         [SerializeField] private Material ghostMaterial;
         [SerializeField] private ParticleSystem attachSparkleFx;
-        [SerializeField] private float reachDistance = 12.0f;
+        [SerializeField] private float reachDistance = 3.2f;
+        [SerializeField] private float treeAttachReach = 6.5f;
         [SerializeField] private float socketSnapRadius = 8.0f;
 
         private GrabbableItem _heldItem;
@@ -46,6 +47,33 @@ namespace ChristmasTree
         private bool _isInitialGrabHold;
         private bool _suppressNextPrimaryUp;
         private TreeGrowPlot[] _cachedGrowPlots;
+        private Outline _hoveredOutline;
+
+        private void OnDisable()
+        {
+            SetHoveredOutline(null);
+        }
+
+        private void SetHoveredOutline(Outline next)
+        {
+            if (_hoveredOutline == next)
+                return;
+            if (_hoveredOutline != null)
+                _hoveredOutline.enabled = false;
+            _hoveredOutline = next;
+            if (_hoveredOutline != null)
+                _hoveredOutline.enabled = true;
+        }
+
+        private static Outline ResolveOutline(Collider col)
+        {
+            if (col == null)
+                return null;
+            var o = col.GetComponentInParent<Outline>();
+            if (o != null)
+                return o;
+            return col.GetComponentInChildren<Outline>();
+        }
 
         public void SetSleepLocked(bool locked)
         {
@@ -163,7 +191,10 @@ namespace ChristmasTree
         private void Update()
         {
             if (IsRemoteProxy || _sleepLocked)
+            {
+                SetHoveredOutline(null);
                 return;
+            }
 
             if (playerController != null && !playerController.ControlsEnabled)
             {
@@ -173,6 +204,7 @@ namespace ChristmasTree
                     _activeHoldTarget = null;
                     _holdElapsed = 0f;
                 }
+                SetHoveredOutline(null);
                 CurrentPrompt = string.Empty;
                 HasInteractTarget = false;
                 return;
@@ -194,6 +226,7 @@ namespace ChristmasTree
 
             if (_heldItem != null)
             {
+                SetHoveredOutline(null);
                 if (mouse != null)
                 {
                     float scrollY = mouse.scroll.ReadValue().y;
@@ -318,11 +351,15 @@ namespace ChristmasTree
             _aimIkWeight = 0f;
 
             if (!FindTarget(out RaycastHit hit))
+            {
+                SetHoveredOutline(null);
                 return;
+            }
 
             var lever = hit.collider.GetComponentInParent<PhysicsLogLever>();
             if (lever != null)
             {
+                SetHoveredOutline(!lever.IsCompleted ? ResolveOutline(hit.collider) : null);
                 CurrentPrompt = lever.PromptText;
                 HasInteractTarget = !lever.IsCompleted;
                 if (!lever.IsCompleted)
@@ -338,6 +375,7 @@ namespace ChristmasTree
             var holdInteractable = hit.collider.GetComponentInParent<IHoldInteractable>();
             if (holdInteractable != null && holdInteractable.CanInteract)
             {
+                SetHoveredOutline(ResolveOutline(hit.collider));
                 CurrentPrompt = holdInteractable.PromptText;
                 HasInteractTarget = true;
                 if (primaryDown)
@@ -351,6 +389,7 @@ namespace ChristmasTree
             var clickInteractable = hit.collider.GetComponentInParent<IClickInteractable>();
             if (clickInteractable != null && clickInteractable.CanInteract)
             {
+                SetHoveredOutline(ResolveOutline(hit.collider));
                 CurrentPrompt = clickInteractable.PromptText;
                 HasInteractTarget = true;
                 if (primaryDown)
@@ -361,6 +400,7 @@ namespace ChristmasTree
             var crate = hit.collider.GetComponentInParent<SupplyCrate>();
             if (crate != null)
             {
+                SetHoveredOutline(ResolveOutline(hit.collider));
                 CurrentPrompt = $"Grab from {crate.CrateLabel} [LMB / E]";
                 HasInteractTarget = true;
                 _aimIkWeight = 0.45f;
@@ -384,6 +424,7 @@ namespace ChristmasTree
             var item = hit.collider.GetComponentInParent<GrabbableItem>();
             if (item != null && item.State != GrabbableItem.ItemState.Held)
             {
+                SetHoveredOutline(ResolveOutline(hit.collider));
                 CurrentPrompt = item.State == GrabbableItem.ItemState.Attached
                     ? $"Detach {item.DisplayName} [LMB / E]"
                     : $"Pick up {item.DisplayName} [LMB / E]";
@@ -705,7 +746,7 @@ namespace ChristmasTree
                 Vector3 dir = (sockPos - camPos).normalized;
                 float angle = Vector3.Angle(camFwd, dir);
 
-                bool withinReach = distToItem <= socketSnapRadius || (distToCam <= reachDistance + 4.0f && angle <= 20f);
+                bool withinReach = distToItem <= socketSnapRadius || (distToCam <= treeAttachReach + 4.0f && angle <= 20f);
                 if (withinReach)
                 {
                     float score = angle * 0.06f + distToItem;
@@ -756,7 +797,7 @@ namespace ChristmasTree
             rot = Quaternion.identity;
 
             Ray ray = new Ray(camPos, camFwd);
-            RaycastHit[] hits = Physics.RaycastAll(ray, reachDistance + 6f, ~(1 << 2), QueryTriggerInteraction.Collide);
+            RaycastHit[] hits = Physics.RaycastAll(ray, treeAttachReach + 6f, ~(1 << 2), QueryTriggerInteraction.Collide);
             float bestDist = float.MaxValue;
             RaycastHit bestHit = default;
             bool found = false;

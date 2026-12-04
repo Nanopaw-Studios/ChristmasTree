@@ -776,7 +776,8 @@ MonoBehaviour:
   treeState: {fileID: 0}
   ghostMaterial: {fileID: 2100000, guid: bebea1aae1642ff47bb56b75a92f74cd, type: 2}
   attachSparkleFx: {fileID: 7928161727567710092}
-  reachDistance: 12
+  reachDistance: 3.2
+  treeAttachReach: 6.5
   socketSnapRadius: 8
 --- !u!114 &3876833787425723294
 MonoBehaviour:

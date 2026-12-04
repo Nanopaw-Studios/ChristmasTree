@@ -141,6 +141,48 @@ namespace ChristmasTree
                 toastRoot.SetActive(false);
             if (finaleBannerGroup != null)
                 finaleBannerGroup.alpha = 0f;
+
+            StyleCompactPrompt();
+        }
+
+        private void StyleCompactPrompt()
+        {
+            if (promptBox != null)
+            {
+                var rt = promptBox.GetComponent<RectTransform>();
+                if (rt != null)
+                {
+                    rt.anchorMin = new Vector2(0.5f, 0.5f);
+                    rt.anchorMax = new Vector2(0.5f, 0.5f);
+                    rt.pivot = new Vector2(0.5f, 0.5f);
+                    rt.anchoredPosition = new Vector2(0f, -44f);
+                    rt.sizeDelta = new Vector2(200f, 28f);
+                }
+                var img = promptBox.GetComponent<Image>();
+                if (img != null)
+                    img.color = new Color(0.06f, 0.08f, 0.12f, 0.62f);
+            }
+
+            if (promptText != null)
+            {
+                promptText.fontSize = 13;
+                promptText.fontStyle = FontStyle.Bold;
+                promptText.color = Color.white;
+                promptText.alignment = TextAnchor.MiddleCenter;
+                promptText.horizontalOverflow = HorizontalWrapMode.Overflow;
+                var txtRt = promptText.rectTransform;
+                txtRt.anchorMin = Vector2.zero;
+                txtRt.anchorMax = Vector2.one;
+                txtRt.offsetMin = new Vector2(10f, 2f);
+                txtRt.offsetMax = new Vector2(-10f, -2f);
+
+                if (promptText.GetComponent<Shadow>() == null)
+                {
+                    var shadow = promptText.gameObject.AddComponent<Shadow>();
+                    shadow.effectColor = new Color(0f, 0f, 0f, 0.75f);
+                    shadow.effectDistance = new Vector2(1f, -1f);
+                }
+            }
         }
 
         private void Start()
@@ -231,7 +273,14 @@ namespace ChristmasTree
             if (promptBox != null)
                 promptBox.SetActive(showPrompt);
             if (promptText != null && showPrompt)
+            {
                 promptText.text = playerGrabber.CurrentPrompt;
+                if (promptBox != null && promptBox.TryGetComponent<RectTransform>(out RectTransform boxRt))
+                {
+                    float w = Mathf.Clamp(promptText.preferredWidth + 24f, 110f, 360f);
+                    boxRt.sizeDelta = new Vector2(w, 28f);
+                }
+            }
 
             float hold = playerGrabber.HoldProgress;
             if (holdBarRoot != null)

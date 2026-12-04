@@ -118,6 +118,14 @@ namespace ChristmasTree
             Vector3 startWorldPos = originalParent.position;
             Quaternion startWorldRot = originalParent.rotation;
 
+            var ctrl = GetComponent<ElfPlayerController>();
+            if (ctrl != null && !ctrl.IsRemoteProxy && ctrl.PlayerCamera != null && ctrl.PlayerCamera.enabled)
+            {
+                Transform camTf = ctrl.PlayerCamera.transform;
+                startWorldPos = camTf.position + camTf.forward * 0.45f - camTf.up * 0.22f + camTf.right * 0.15f;
+                startWorldRot = Quaternion.LookRotation(camTf.forward, Vector3.up);
+            }
+
             badgeTf.SetParent(null, true);
             badgeTf.position = startWorldPos;
             badgeTf.rotation = startWorldRot;

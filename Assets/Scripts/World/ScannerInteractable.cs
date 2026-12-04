@@ -18,6 +18,12 @@ namespace ChristmasTree
         [SerializeField] private bool singleUse;
         [SerializeField] private UnityEvent onScanSuccess;
 
+        [Header("Indicator Colors (materials[0])")]
+        [ColorUsage(true, true)] [SerializeField] private Color idleColor = new Color(0.20f, 0.65f, 1.4f, 1f);
+        [ColorUsage(true, true)] [SerializeField] private Color idleForegroundColor = new Color(0.45f, 1.1f, 2.0f, 1f);
+        [ColorUsage(true, true)] [SerializeField] private Color acceptedColor = new Color(0.18f, 2.2f, 0.35f, 1f);
+        [ColorUsage(true, true)] [SerializeField] private Color acceptedForegroundColor = new Color(0.55f, 3.2f, 0.65f, 1f);
+
         private static readonly SyncTypeSettings ScanSyncSettings = new SyncTypeSettings(
             WritePermission.ServerOnly,
             ReadPermission.Observers,
@@ -147,12 +153,17 @@ namespace ChristmasTree
             if (indicatorRenderer == null)
                 return;
 
-            Color mainCol = active ? new Color(0.18f, 2.2f, 0.35f, 1f) : new Color(0.20f, 0.65f, 1.4f, 1f);
-            Color fgCol = active ? new Color(0.55f, 3.2f, 0.65f, 1f) : new Color(0.45f, 1.1f, 2.0f, 1f);
-            indicatorRenderer.GetPropertyBlock(_mpb, 0);
-            _mpb.SetColor(ColorId, mainCol);
-            _mpb.SetColor(ForegroundColorId, fgCol);
-            indicatorRenderer.SetPropertyBlock(_mpb, 0);
+            Color mainCol = active ? acceptedColor : idleColor;
+            Color fgCol = active ? acceptedForegroundColor : idleForegroundColor;
+
+            Material[] mats = indicatorRenderer.materials;
+            if (mats != null && mats.Length > 0 && mats[0] != null)
+            {
+                if (mats[0].HasProperty(ColorId))
+                    mats[0].SetColor(ColorId, mainCol);
+                if (mats[0].HasProperty(ForegroundColorId))
+                    mats[0].SetColor(ForegroundColorId, fgCol);
+            }
         }
 
         private static PlayerBadgeController FindBadgeForClient(int clientId)

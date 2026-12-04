@@ -751,6 +751,7 @@ MonoBehaviour:
   sprintSpeed: 11
   jumpHeight: 1.6
   extraFallGravity: 18
+  fallRagdollAirborneTime: 1.35
   fallRagdollSpeedThreshold: -6.5
   ragdollRecoverTime: 1
   mouseSensitivity: 0.16
@@ -807,7 +808,7 @@ MonoBehaviour:
   _spectatorInterpolation: 2
   _enableTeleport: 0
   _teleportThreshold: 1
-  <PrefabId>k__BackingField: 6
+  <PrefabId>k__BackingField: 8
   <SpawnableCollectionId>k__BackingField: 0
   <AssetPathHash>k__BackingField: 8933089971079675497
   SceneId: 0
@@ -824,6 +825,8 @@ MonoBehaviour:
   <PredictedOwner>k__BackingField: {fileID: 0}
   NetworkBehaviours:
   - {fileID: 7310252260959858156}
+  - {fileID: 5385126766906805944}
+  - {fileID: 5130267805096448575}
   InitializedParentNetworkBehaviour: {fileID: 0}
   InitializedNestedNetworkObjects: []
   RuntimeParentNetworkBehaviour: {fileID: 0}
@@ -834,7 +837,7 @@ MonoBehaviour:
   _initializeOrder: 0
   _preventDespawnOnDisconnect: 0
   _defaultDespawnType: 0
-  _initializedTimestamp: -8584052886301527379
+  _initializedTimestamp: -8584052323083670583
 --- !u!114 &7310252260959858156
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -867,9 +870,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ac5aa5c907e333143831d94ceccaedaf, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ChristmasTree.Shifts.PlayerSleepController
-  _componentIndexCache: 255
+  _componentIndexCache: 1
   _addedNetworkObject: {fileID: 3876833787425723294}
-  _networkObjectCache: {fileID: 0}
+  _networkObjectCache: {fileID: 3876833787425723294}
   playerController: {fileID: 0}
   playerGrabber: {fileID: 0}
   activeRagdoll: {fileID: 0}
@@ -887,9 +890,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 1be18cac882132542a2ad0702f40a799, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ChristmasTree.Shifts.PlayerFatigue
-  _componentIndexCache: 255
+  _componentIndexCache: 2
   _addedNetworkObject: {fileID: 3876833787425723294}
-  _networkObjectCache: {fileID: 0}
+  _networkObjectCache: {fileID: 3876833787425723294}
   maxFatigue: 100
   sleepRecoveryAmount: 45
   baseMissedSleepGain: 30

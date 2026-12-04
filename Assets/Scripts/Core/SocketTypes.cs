@@ -20,7 +20,9 @@ namespace ChristmasTree
         FairyLights = 2,
         Present = 3,
         Star = 4,
-        Equipment = 5
+        Equipment = 5,
+        Sapling = 6,
+        Tool = 7
     }
 
     public enum SocketHighlight

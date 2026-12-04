@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using ChristmasTree.Networking;
+using ChristmasTree.Nursery;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
@@ -26,6 +27,7 @@ namespace ChristmasTree
         private AttachSocket _targetedSocket;
         private GameObject _ghostPreviewObj;
         private readonly List<AttachSocket> _highlightedSockets = new List<AttachSocket>();
+        private readonly List<TreeGrowPlot> _highlightedPlots = new List<TreeGrowPlot>();
 
         private ActiveRagdollController _activeRagdoll;
         private Vector3 _aimIkPoint;
@@ -38,6 +40,12 @@ namespace ChristmasTree
         private bool _sleepLocked;
         private float _fatigueInteractionDelay;
         private float _nextInteractAllowedTime;
+        private TreeGrowPlot _targetedSaplingPlot;
+        private Component _targetedToolTarget;
+        private HarvestableBranch _highlightedBranch;
+        private bool _isInitialGrabHold;
+        private bool _suppressNextPrimaryUp;
+        private TreeGrowPlot[] _cachedGrowPlots;
 
         public void SetSleepLocked(bool locked)
         {
@@ -65,7 +73,7 @@ namespace ChristmasTree
         public bool IsRemoteProxy { get; set; }
         public string CurrentPrompt { get; private set; }
         public bool HasInteractTarget { get; private set; }
-        public bool IsSnapping => _heldItem != null && (_targetedSocket != null || _hasFreeAttach);
+        public bool IsSnapping => _heldItem != null && (_targetedSocket != null || _hasFreeAttach || _targetedSaplingPlot != null || _targetedToolTarget != null);
         public float DesiredIkWeight
         {
             get
@@ -147,6 +155,8 @@ namespace ChristmasTree
                 playerController.SetHeldItemRadius(0f);
             }
             _holdDistanceAdjust = 0f;
+            _isInitialGrabHold = false;
+            _suppressNextPrimaryUp = false;
             ClearSocketVisuals();
         }
 
@@ -191,19 +201,57 @@ namespace ChristmasTree
                         _holdDistanceAdjust = Mathf.Clamp(_holdDistanceAdjust + Mathf.Sign(scrollY) * 0.45f, -1.0f, 5.0f);
                 }
 
-                UpdateSocketDiscovery();
+                bool wasInitialHold = _isInitialGrabHold;
+                if (primaryUp)
+                    _isInitialGrabHold = false;
 
-                CurrentPrompt = (_targetedSocket != null || _hasFreeAttach)
-                    ? $"Release [LMB / E] Attach {_heldItem.DisplayName}"
-                    : $"Holding {_heldItem.DisplayName} — [LMB / E] Drop | [RMB] Throw | [Scroll] Distance";
-                HasInteractTarget = true;
+                UpdateHeldDiscovery();
 
-                if (throwDown)
-                    ThrowHeldItem();
-                else if (primaryDown && Time.time - _grabbedAtTime > 0.12f)
-                    ReleaseOrAttachHeldItem();
-                else if (primaryUp && (_targetedSocket != null || _hasFreeAttach || Time.time - _grabbedAtTime > 0.45f))
-                    ReleaseOrAttachHeldItem();
+                if (_targetedToolTarget != null && _heldItem.TryGetComponent<NurseryTool>(out NurseryTool heldTool))
+                {
+                    CurrentPrompt = heldTool.GetActionPrompt(_targetedToolTarget);
+                    HasInteractTarget = true;
+
+                    if (throwDown)
+                    {
+                        ThrowHeldItem();
+                    }
+                    else if (primaryDown && Time.time - _grabbedAtTime > 0.12f)
+                    {
+                        if (heldTool.TryUseOn(_targetedToolTarget))
+                        {
+                            _suppressNextPrimaryUp = true;
+                            _isInitialGrabHold = false;
+                        }
+                    }
+                    else if (primaryUp && _suppressNextPrimaryUp)
+                    {
+                        _suppressNextPrimaryUp = false;
+                    }
+                }
+                else
+                {
+                    if (primaryUp && _suppressNextPrimaryUp)
+                    {
+                        _suppressNextPrimaryUp = false;
+                    }
+                    else
+                    {
+                        CurrentPrompt = (_targetedSocket != null || _hasFreeAttach)
+                            ? $"Release [LMB / E] Attach {_heldItem.DisplayName}"
+                            : (_targetedSaplingPlot != null
+                                ? $"Release [LMB / E] Plant {_heldItem.DisplayName}"
+                                : $"Holding {_heldItem.DisplayName} — [LMB / E] Drop | [RMB] Throw | [Scroll] Distance");
+                        HasInteractTarget = true;
+
+                        if (throwDown)
+                            ThrowHeldItem();
+                        else if (primaryDown && Time.time - _grabbedAtTime > 0.12f)
+                            ReleaseOrAttachHeldItem();
+                        else if (primaryUp && wasInitialHold && (_targetedSocket != null || _hasFreeAttach || _targetedSaplingPlot != null || Time.time - _grabbedAtTime > 0.45f))
+                            ReleaseOrAttachHeldItem();
+                    }
+                }
             }
             else
             {
@@ -416,6 +464,11 @@ namespace ChristmasTree
             _heldItem = item;
             _grabbedAtTime = Time.time;
             _holdDistanceAdjust = 0f;
+            Mouse mouse = Mouse.current;
+            Keyboard kb = Keyboard.current;
+            _isInitialGrabHold = (mouse != null && mouse.leftButton.isPressed)
+                              || (kb != null && kb.eKey.isPressed);
+            _suppressNextPrimaryUp = false;
             Collider[] playerCols = _activeRagdoll != null ? _activeRagdoll.RagdollColliders : null;
             _heldItem.BeginHold(holdPoint, playerCols);
             if (playerController != null)
@@ -426,13 +479,198 @@ namespace ChristmasTree
             BuildGhostPreviewForHeld();
         }
 
-        private void UpdateSocketDiscovery()
+        private void UpdateHeldDiscovery()
         {
             ClearHighlightsOnly();
             _targetedSocket = null;
             _hasFreeAttach = false;
             _freeAttachParent = null;
+            _targetedSaplingPlot = null;
+            _targetedToolTarget = null;
 
+            if (_heldItem == null || playerCamera == null)
+            {
+                if (_ghostPreviewObj != null)
+                    _ghostPreviewObj.SetActive(false);
+                return;
+            }
+
+            if (_heldItem.TryGetComponent<SaplingItem>(out _))
+            {
+                UpdateSaplingPlotDiscovery();
+                return;
+            }
+
+            if (_heldItem.TryGetComponent<NurseryTool>(out NurseryTool tool))
+            {
+                if (_ghostPreviewObj != null)
+                    _ghostPreviewObj.SetActive(false);
+                UpdateToolTargetDiscovery(tool);
+                return;
+            }
+
+            UpdateSocketDiscovery();
+        }
+
+        private void UpdateSaplingPlotDiscovery()
+        {
+            if (_cachedGrowPlots == null || _cachedGrowPlots.Length == 0)
+                _cachedGrowPlots = FindObjectsByType<TreeGrowPlot>();
+
+            Vector3 camPos = playerCamera.transform.position;
+            Vector3 camFwd = playerCamera.transform.forward;
+            Vector3 itemPos = _heldItem.transform.position;
+
+            float bestScore = float.MaxValue;
+            TreeGrowPlot bestPlot = null;
+
+            for (int i = 0; i < _cachedGrowPlots.Length; i++)
+            {
+                TreeGrowPlot plot = _cachedGrowPlots[i];
+                if (plot == null || !plot.CanPlant)
+                    continue;
+
+                Vector3 attachPos = plot.SaplingAttachPoint.position;
+                float distToCam = Vector3.Distance(attachPos, camPos);
+                float distToItem = Vector3.Distance(attachPos, itemPos);
+
+                if (distToCam <= 28f)
+                {
+                    plot.SetPlantHighlight(true);
+                    _highlightedPlots.Add(plot);
+                }
+
+                Vector3 dir = (attachPos - camPos).normalized;
+                float angle = Vector3.Angle(camFwd, dir);
+                bool withinReach = distToItem <= 4.5f || (distToCam <= reachDistance + 2f && angle <= 26f);
+                if (withinReach)
+                {
+                    float score = angle * 0.08f + distToItem;
+                    if (score < bestScore)
+                    {
+                        bestScore = score;
+                        bestPlot = plot;
+                    }
+                }
+            }
+
+            if (bestPlot != null)
+            {
+                _targetedSaplingPlot = bestPlot;
+                if (_ghostPreviewObj != null)
+                {
+                    _ghostPreviewObj.SetActive(true);
+                    _ghostPreviewObj.transform.SetPositionAndRotation(
+                        bestPlot.SaplingAttachPoint.position,
+                        bestPlot.SaplingAttachPoint.rotation);
+                }
+            }
+            else if (_ghostPreviewObj != null)
+            {
+                _ghostPreviewObj.SetActive(false);
+            }
+        }
+
+        private void UpdateToolTargetDiscovery(NurseryTool tool)
+        {
+            Ray ray = new Ray(playerCamera.transform.position, playerCamera.transform.forward);
+            int mask = ~(1 << 2);
+
+            if (Physics.Raycast(ray, out RaycastHit directHit, reachDistance, mask, QueryTriggerInteraction.Collide))
+            {
+                if (TryExtractToolTarget(tool, directHit.collider, directHit.point, out Component target))
+                {
+                    AssignToolTarget(target);
+                    return;
+                }
+            }
+
+            RaycastHit[] hits = Physics.SphereCastAll(ray, 0.24f, reachDistance, mask, QueryTriggerInteraction.Collide);
+            float closest = float.MaxValue;
+            Component bestTarget = null;
+            for (int i = 0; i < hits.Length; i++)
+            {
+                Collider col = hits[i].collider;
+                if (col == null || hits[i].distance >= closest)
+                    continue;
+                if (TryExtractToolTarget(tool, col, hits[i].point, out Component candidate))
+                {
+                    closest = hits[i].distance;
+                    bestTarget = candidate;
+                }
+            }
+
+            if (bestTarget != null)
+                AssignToolTarget(bestTarget);
+        }
+
+        private bool TryExtractToolTarget(NurseryTool tool, Collider col, Vector3 hitPoint, out Component target)
+        {
+            target = null;
+            if (col == null || IsPlayerCollider(col) || (_heldItem != null && col.transform.IsChildOf(_heldItem.transform)))
+                return false;
+
+            if (tool.ToolType == NurseryToolType.WateringCan)
+            {
+                TreeGrowPlot plot = col.GetComponentInParent<TreeGrowPlot>();
+                if (plot != null && plot.CanWater)
+                {
+                    target = plot;
+                    return true;
+                }
+                return false;
+            }
+
+            if (tool.ToolType == NurseryToolType.Axe)
+            {
+                HarvestableBranch branch = col.GetComponentInParent<HarvestableBranch>();
+                if (branch != null && branch.CanChop)
+                {
+                    target = branch;
+                    return true;
+                }
+
+                TreeGrowPlot plot = col.GetComponentInParent<TreeGrowPlot>();
+                if (plot != null && plot.CanHarvest)
+                {
+                    HarvestableBranch[] branches = plot.GetComponentsInChildren<HarvestableBranch>(false);
+                    float bestDistSq = 36f;
+                    HarvestableBranch bestBranch = null;
+                    for (int i = 0; i < branches.Length; i++)
+                    {
+                        HarvestableBranch b = branches[i];
+                        if (b == null || !b.CanChop)
+                            continue;
+                        float dSq = (b.CutWorldPosition - hitPoint).sqrMagnitude;
+                        if (dSq < bestDistSq)
+                        {
+                            bestDistSq = dSq;
+                            bestBranch = b;
+                        }
+                    }
+                    if (bestBranch != null)
+                    {
+                        target = bestBranch;
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        private void AssignToolTarget(Component target)
+        {
+            _targetedToolTarget = target;
+            if (target is HarvestableBranch branch)
+            {
+                _highlightedBranch = branch;
+                _highlightedBranch.SetHighlighted(true);
+            }
+        }
+
+        private void UpdateSocketDiscovery()
+        {
             if (_heldItem == null || _heldItem.SocketType == SocketType.None || treeState == null || playerCamera == null)
             {
                 if (_ghostPreviewObj != null)
@@ -569,6 +807,7 @@ namespace ChristmasTree
 
             GrabbableItem item = _heldItem;
             AttachSocket target = _targetedSocket;
+            TreeGrowPlot saplingPlot = _targetedSaplingPlot;
             bool freeAttach = _hasFreeAttach;
             Transform freeParent = _freeAttachParent;
             Vector3 freePos = _freeAttachPos;
@@ -581,11 +820,22 @@ namespace ChristmasTree
                 playerController.SetHeldItemRadius(0f);
             }
             _holdDistanceAdjust = 0f;
+            _isInitialGrabHold = false;
+            _suppressNextPrimaryUp = false;
             ClearSocketVisuals();
 
             bool isNet = item.TryGetComponent<NetworkGrabbable>(out NetworkGrabbable netItem) && netItem.IsSpawned;
 
-            if (target != null && target.CanAccept(item))
+            if (saplingPlot != null && saplingPlot.CanPlant && item.TryGetComponent<SaplingItem>(out SaplingItem sapling))
+            {
+                saplingPlot.RequestPlantSapling(sapling);
+                if (attachSparkleFx != null)
+                {
+                    attachSparkleFx.transform.position = saplingPlot.SaplingAttachPoint.position;
+                    attachSparkleFx.Play();
+                }
+            }
+            else if (target != null && target.CanAccept(item))
             {
                 if (isNet)
                     netItem.RequestAttachSocket(target);
@@ -636,6 +886,8 @@ namespace ChristmasTree
                 playerController.SetHeldItemRadius(0f);
             }
             _holdDistanceAdjust = 0f;
+            _isInitialGrabHold = false;
+            _suppressNextPrimaryUp = false;
             ClearSocketVisuals();
 
             Vector3 dir = playerCamera != null ? playerCamera.transform.forward : transform.forward;
@@ -653,7 +905,8 @@ namespace ChristmasTree
         private void BuildGhostPreviewForHeld()
         {
             DestroyGhostPreview();
-            if (_heldItem == null || _heldItem.SocketType == SocketType.None || _heldItem.VisualRoot == null)
+            bool isSapling = _heldItem != null && _heldItem.GetComponent<SaplingItem>() != null;
+            if (_heldItem == null || (_heldItem.SocketType == SocketType.None && !isSapling) || _heldItem.VisualRoot == null)
                 return;
 
             _ghostPreviewObj = Instantiate(_heldItem.VisualRoot.gameObject);
@@ -698,12 +951,27 @@ namespace ChristmasTree
                     _highlightedSockets[i].SetHighlightState(SocketHighlight.Hidden);
             }
             _highlightedSockets.Clear();
+
+            for (int i = 0; i < _highlightedPlots.Count; i++)
+            {
+                if (_highlightedPlots[i] != null)
+                    _highlightedPlots[i].SetPlantHighlight(false);
+            }
+            _highlightedPlots.Clear();
+
+            if (_highlightedBranch != null)
+            {
+                _highlightedBranch.SetHighlighted(false);
+                _highlightedBranch = null;
+            }
         }
 
         private void ClearSocketVisuals()
         {
             ClearHighlightsOnly();
             _targetedSocket = null;
+            _targetedSaplingPlot = null;
+            _targetedToolTarget = null;
             DestroyGhostPreview();
         }
 

@@ -6450,6 +6450,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
+  - {fileID: 2100000, guid: 6bad8f6243ace974b976df0592625ccf, type: 2}
   - {fileID: 2100000, guid: de40d1734e128f5488e91177b1482c8b, type: 2}
   - {fileID: 2100000, guid: d64c8fe935021ac4c968ee632fd4c3c4, type: 2}
   - {fileID: 2100000, guid: 73d0801cf4d2a2a45adfcedbf78510d6, type: 2}
@@ -9233,7 +9234,7 @@ MonoBehaviour:
   boxColliders: 73
   meshColliders: 0
   triggerVolumes: 0
-  buildMilliseconds: 0.0577
+  buildMilliseconds: 0.0657
 --- !u!114 &400198178
 MonoBehaviour:
   m_ObjectHideFlags: 9
@@ -9247,7 +9248,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: CsgBrush::CsgBrush.BrushGroup
   isDefault: 1
-  builtKey: -577908207
+  builtKey: 1253726768
   moving: 0
   blenderFile: 
   rendering:
@@ -18422,14 +18423,24 @@ Mesh:
   m_SubMeshes:
   - serializedVersion: 2
     firstByte: 0
-    indexCount: 267
+    indexCount: 219
     topology: 0
     baseVertex: 0
     firstVertex: 0
-    vertexCount: 129
+    vertexCount: 101
     localAABB:
       m_Center: {x: -1.25, y: 41, z: 3}
       m_Extent: {x: 46.75, y: 45, z: 58}
+  - serializedVersion: 2
+    firstByte: 438
+    indexCount: 48
+    topology: 0
+    baseVertex: 0
+    firstVertex: 101
+    vertexCount: 28
+    localAABB:
+      m_Center: {x: -1.75, y: 37.5, z: 17}
+      m_Extent: {x: 21.75, y: 1, z: 40}
   - serializedVersion: 2
     firstByte: 534
     indexCount: 30
@@ -18645,6 +18656,11 @@ Mesh:
       m_LodBias: 0
     m_NumLevels: 1
     m_SubMeshes:
+    - serializedVersion: 2
+      m_Levels:
+      - serializedVersion: 1
+        m_IndexStart: 0
+        m_IndexCount: 0
     - serializedVersion: 2
       m_Levels:
       - serializedVersion: 1
@@ -39128,7 +39144,7 @@ MonoBehaviour:
   counterClockwise: 0
   slopedFloor: 0
   slopedCeiling: 0
-  material: {fileID: 2100000, guid: de40d1734e128f5488e91177b1482c8b, type: 2}
+  material: {fileID: 2100000, guid: 6bad8f6243ace974b976df0592625ccf, type: 2}
   cutFaces: 0
   generatedBy: {fileID: 0}
 --- !u!4 &1813730554

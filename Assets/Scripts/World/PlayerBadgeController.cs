@@ -119,7 +119,7 @@ namespace ChristmasTree
             Quaternion startWorldRot = originalParent.rotation;
 
             var ctrl = GetComponent<ElfPlayerController>();
-            if (ctrl != null && !ctrl.IsRemoteProxy && ctrl.PlayerCamera != null && ctrl.PlayerCamera.enabled)
+            if (ctrl != null && !ctrl.IsRemoteProxy && !ctrl.IsThirdPerson && ctrl.PlayerCamera != null && ctrl.PlayerCamera.enabled)
             {
                 Transform camTf = ctrl.PlayerCamera.transform;
                 startWorldPos = camTf.position + camTf.forward * 0.45f - camTf.up * 0.22f + camTf.right * 0.15f;

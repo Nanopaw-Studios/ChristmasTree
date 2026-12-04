@@ -679,6 +679,7 @@ GameObject:
   - component: {fileID: 7310252260959858156}
   - component: {fileID: 5385126766906805944}
   - component: {fileID: 5130267805096448575}
+  - component: {fileID: 5375233878452426188}
   m_Layer: 0
   m_Name: NetworkElfPlayer
   m_TagString: Untagged
@@ -751,6 +752,7 @@ MonoBehaviour:
   sprintSpeed: 11
   jumpHeight: 1.6
   extraFallGravity: 18
+  fallRagdollAirborneTime: 1.35
   fallRagdollSpeedThreshold: -6.5
   ragdollRecoverTime: 1
   mouseSensitivity: 0.16
@@ -807,7 +809,7 @@ MonoBehaviour:
   _spectatorInterpolation: 2
   _enableTeleport: 0
   _teleportThreshold: 1
-  <PrefabId>k__BackingField: 6
+  <PrefabId>k__BackingField: 12
   <SpawnableCollectionId>k__BackingField: 0
   <AssetPathHash>k__BackingField: 8933089971079675497
   SceneId: 0
@@ -824,6 +826,8 @@ MonoBehaviour:
   <PredictedOwner>k__BackingField: {fileID: 0}
   NetworkBehaviours:
   - {fileID: 7310252260959858156}
+  - {fileID: 5385126766906805944}
+  - {fileID: 5130267805096448575}
   InitializedParentNetworkBehaviour: {fileID: 0}
   InitializedNestedNetworkObjects: []
   RuntimeParentNetworkBehaviour: {fileID: 0}
@@ -834,7 +838,7 @@ MonoBehaviour:
   _initializeOrder: 0
   _preventDespawnOnDisconnect: 0
   _defaultDespawnType: 0
-  _initializedTimestamp: -8584052886301527379
+  _initializedTimestamp: -8584052360381026757
 --- !u!114 &7310252260959858156
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -867,9 +871,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ac5aa5c907e333143831d94ceccaedaf, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ChristmasTree.Shifts.PlayerSleepController
-  _componentIndexCache: 255
+  _componentIndexCache: 1
   _addedNetworkObject: {fileID: 3876833787425723294}
-  _networkObjectCache: {fileID: 0}
+  _networkObjectCache: {fileID: 3876833787425723294}
   playerController: {fileID: 0}
   playerGrabber: {fileID: 0}
   activeRagdoll: {fileID: 0}
@@ -887,9 +891,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 1be18cac882132542a2ad0702f40a799, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ChristmasTree.Shifts.PlayerFatigue
-  _componentIndexCache: 255
+  _componentIndexCache: 2
   _addedNetworkObject: {fileID: 3876833787425723294}
-  _networkObjectCache: {fileID: 0}
+  _networkObjectCache: {fileID: 3876833787425723294}
   maxFatigue: 100
   sleepRecoveryAmount: 45
   baseMissedSleepGain: 30
@@ -906,6 +910,23 @@ MonoBehaviour:
   exhaustedInteractionDelay: 0.25
   maxFatigueInteractionDelay: 0.35
   tiredBreathInterval: 14
+--- !u!114 &5375233878452426188
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1133707662653189156}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9d614f494f378764394c193b8e0ccb93, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ChristmasTree.PlayerBadgeController
+  badgeRoot: {fileID: 8070840100057561694}
+  nameText: {fileID: 8526264082443153451}
+  restAnchor: {fileID: 7549955586375427357}
+  networkPlayer: {fileID: 0}
+  playerGrabber: {fileID: 0}
 --- !u!1 &1183862602485123854
 GameObject:
   m_ObjectHideFlags: 0
@@ -7312,6 +7333,7 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 3900497470429419740}
+  - {fileID: 6821963102564280680}
   m_Father: {fileID: 3819819257548426210}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &9096667409717752268
@@ -7579,3 +7601,85 @@ Transform:
   m_Children: []
   m_Father: {fileID: 2802777599142608287}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1001 &8217164661857151068
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 7549955586375427357}
+    m_Modifications:
+    - target: {fileID: 146465902731973122, guid: 6e5ce01c1eab257478198f42882cd9e7, type: 3}
+      propertyPath: m_Name
+      value: PlayerBadge
+      objectReference: {fileID: 0}
+    - target: {fileID: 146465902731973122, guid: 6e5ce01c1eab257478198f42882cd9e7, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3217048930336964916, guid: 6e5ce01c1eab257478198f42882cd9e7, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3217048930336964916, guid: 6e5ce01c1eab257478198f42882cd9e7, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3217048930336964916, guid: 6e5ce01c1eab257478198f42882cd9e7, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3217048930336964916, guid: 6e5ce01c1eab257478198f42882cd9e7, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 3217048930336964916, guid: 6e5ce01c1eab257478198f42882cd9e7, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3217048930336964916, guid: 6e5ce01c1eab257478198f42882cd9e7, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3217048930336964916, guid: 6e5ce01c1eab257478198f42882cd9e7, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3217048930336964916, guid: 6e5ce01c1eab257478198f42882cd9e7, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 91.57199
+      objectReference: {fileID: 0}
+    - target: {fileID: 3217048930336964916, guid: 6e5ce01c1eab257478198f42882cd9e7, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3217048930336964916, guid: 6e5ce01c1eab257478198f42882cd9e7, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 6e5ce01c1eab257478198f42882cd9e7, type: 3}
+--- !u!4 &6821963102564280680 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 3217048930336964916, guid: 6e5ce01c1eab257478198f42882cd9e7, type: 3}
+  m_PrefabInstance: {fileID: 8217164661857151068}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &8070840100057561694 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 146465902731973122, guid: 6e5ce01c1eab257478198f42882cd9e7, type: 3}
+  m_PrefabInstance: {fileID: 8217164661857151068}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &8526264082443153451 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 313663984883554423, guid: 6e5ce01c1eab257478198f42882cd9e7, type: 3}
+  m_PrefabInstance: {fileID: 8217164661857151068}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f4688fdb7df04437aeb418b961361dc5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.TextMeshPro::TMPro.TextMeshProUGUI

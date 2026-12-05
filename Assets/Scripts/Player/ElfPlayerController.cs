@@ -46,12 +46,34 @@ namespace ChristmasTree
         private float _baseFov = 60f;
         private Camera _cachedCam;
         private bool _sleepLocked;
+        private bool _movementLocked;
+        private bool _hasYawClamp;
+        private float _yawClampCenter;
+        private float _yawClampHalfRange = 180f;
         private Transform _sleepCamTarget;
         private Vector3 _sleepCamWorldPos;
         private float _fatigueSpeedMultiplier = 1f;
         private float _fatigueSwayAmplitude;
 
         public bool IsSleepLocked => _sleepLocked;
+
+        public void SetScanMovementLock(bool locked, float maxYawOffset = 180f)
+        {
+            _movementLocked = locked;
+            if (locked)
+            {
+                _moveInput = Vector2.zero;
+                _sprintHeld = false;
+                _jumpQueued = false;
+                _hasYawClamp = maxYawOffset > 0f;
+                _yawClampCenter = _yaw;
+                _yawClampHalfRange = maxYawOffset;
+            }
+            else
+            {
+                _hasYawClamp = false;
+            }
+        }
 
         public void SetHeldItemRadius(float radius) => _heldItemRadius = Mathf.Max(0f, radius);
 
@@ -250,6 +272,11 @@ namespace ChristmasTree
             {
                 Vector2 delta = mouse.delta.ReadValue();
                 _yaw += delta.x * mouseSensitivity;
+                if (_hasYawClamp)
+                {
+                    float offset = Mathf.DeltaAngle(_yawClampCenter, _yaw);
+                    _yaw = _yawClampCenter + Mathf.Clamp(offset, -_yawClampHalfRange, _yawClampHalfRange);
+                }
                 _pitch = Mathf.Clamp(_pitch - delta.y * mouseSensitivity, -82f, 82f);
             }
         }
@@ -259,8 +286,11 @@ namespace ChristmasTree
             _moveInput = Vector2.zero;
             _sprintHeld = false;
 
-            if (kb == null)
+            if (kb == null || _movementLocked)
+            {
+                _jumpQueued = false;
                 return;
+            }
 
             if (kb.wKey.isPressed || kb.upArrowKey.isPressed) _moveInput.y += 1f;
             if (kb.sKey.isPressed || kb.downArrowKey.isPressed) _moveInput.y -= 1f;

@@ -305,6 +305,9 @@ namespace ChristmasTree
             if (IsRemoteProxy || _heldItem == null)
                 return;
 
+            if (_heldItem.TryGetComponent<FairyLightSpool>(out var spool) && spool.IsPlacing)
+                return;
+
             Transform origin = CarryOrigin;
             Vector3 targetWorld = origin.TransformPoint(_heldItem.GetSmartHoldOffset(_holdDistanceAdjust));
             targetWorld.y = Mathf.Max(targetWorld.y, _heldItem.BottomExtent + 0.15f);
@@ -886,7 +889,7 @@ namespace ChristmasTree
 
             surfaceParent = bestHit.collider.transform;
             Vector3 normal = bestHit.normal.sqrMagnitude > 0.001f ? bestHit.normal.normalized : Vector3.up;
-            hitPoint = bestHit.point + normal * 0.04f;
+            hitPoint = bestHit.point + normal * 0.10f;
             return true;
         }
 

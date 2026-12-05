@@ -5,26 +5,29 @@ using UnityEngine;
 namespace ChristmasTree
 {
     /// <summary>
-    /// Runtime 4m fairy light spool attached to FairyLights_String.prefab.
+    /// Runtime 6m fairy light spool attached to FairyLights_String.prefab.
     /// Displays a compact bundle while loose/held, then lets the player place points
-    /// along surfaces up to maxLength (4m) using ProceduralFairyLights.
+    /// along surfaces up to maxLength (6m) using ProceduralFairyLights.
     /// </summary>
     [RequireComponent(typeof(ProceduralFairyLights))]
     [RequireComponent(typeof(GrabbableItem))]
     public class FairyLightSpool : MonoBehaviour
     {
         [Header("Spool & Placement")]
-        [SerializeField, Min(0.5f)] private float maxLength = 4.0f;
+        [SerializeField, Min(0.5f)] private float maxLength = 6.0f;
         [SerializeField, Min(0.05f)] private float minSegmentLength = 0.2f;
         [SerializeField] private float heldPreviewSpan = 0.65f;
         [SerializeField] private float heldSagAmount = 0.12f;
         [SerializeField] private float placedSagAmount = 0.35f;
         [SerializeField] private float bulbScale = 0.45f;
-        [SerializeField] private float previewRebuildThreshold = 0.04f;
+        [SerializeField] private float bulbPreviewRebuildThreshold = 0.14f;
+        [SerializeField] private float previewSmoothSpeed = 18f;
 
         private ProceduralFairyLights _fairyLights;
         private GrabbableItem _grabbable;
         private NetworkFairyLightSync _networkSync;
+        private Rigidbody _rb;
+        private BoxCollider _spoolCollider;
 
         private readonly List<Vector3> _placedWorldPoints = new List<Vector3>(16);
         private readonly List<Vector3> _previewPointsBuffer = new List<Vector3>(17);
@@ -32,8 +35,10 @@ namespace ChristmasTree
 
         private Transform _firstSurface;
         private float _usedLength;
-        private Vector3 _lastPreviewEnd;
-        private bool _hasLastPreviewEnd;
+        private Vector3 _smoothedPreviewEnd;
+        private Vector3 _lastBulbPreviewEnd;
+        private bool _hasSmoothedPreview;
+        private bool _hasLastBulbPreview;
 
         public float MaxLength => maxLength;
         public float UsedLength => _usedLength;
@@ -46,6 +51,8 @@ namespace ChristmasTree
             _fairyLights = GetComponent<ProceduralFairyLights>();
             _grabbable = GetComponent<GrabbableItem>();
             _networkSync = GetComponent<NetworkFairyLightSync>();
+            _rb = GetComponent<Rigidbody>();
+            _spoolCollider = GetComponent<BoxCollider>();
 
             if (_grabbable != null && _grabbable.State != GrabbableItem.ItemState.Attached)
                 ResetToSpoolVisual();
@@ -64,7 +71,14 @@ namespace ChristmasTree
             _placedWorldPoints.Clear();
             _firstSurface = null;
             _usedLength = 0f;
-            _hasLastPreviewEnd = false;
+            _hasSmoothedPreview = false;
+            _hasLastBulbPreview = false;
+
+            transform.localScale = Vector3.one;
+            if (_spoolCollider != null)
+                _spoolCollider.enabled = true;
+            if (_rb != null && _grabbable != null && _grabbable.State == GrabbableItem.ItemState.Held)
+                _rb.isKinematic = false;
 
             if (_fairyLights == null)
                 _fairyLights = GetComponent<ProceduralFairyLights>();
@@ -81,7 +95,7 @@ namespace ChristmasTree
         }
 
         /// <summary>
-        /// Adds a placement point on a surface. Returns true if the 4m spool is exhausted and placement should auto-finish.
+        /// Adds a placement point on a surface. Returns true if the 6m spool is exhausted and placement should auto-finish.
         /// </summary>
         public bool BeginOrAddPoint(Vector3 worldPoint, Transform hitSurface)
         {
@@ -94,7 +108,26 @@ namespace ChristmasTree
                 _firstSurface = hitSurface;
                 _usedLength = 0f;
                 IsPlacing = true;
-                _hasLastPreviewEnd = false;
+                _smoothedPreviewEnd = worldPoint;
+                _hasSmoothedPreview = true;
+                _hasLastBulbPreview = false;
+
+                // Pin root at Point 0 so hand physics don't drag/jitter the placed string
+                transform.SetParent(null, true);
+                transform.position = worldPoint;
+                transform.rotation = Quaternion.identity;
+                transform.localScale = Vector3.one;
+                if (_spoolCollider != null)
+                    _spoolCollider.enabled = false;
+                if (_rb != null)
+                {
+                    if (!_rb.isKinematic)
+                    {
+                        _rb.linearVelocity = Vector3.zero;
+                        _rb.angularVelocity = Vector3.zero;
+                    }
+                    _rb.isKinematic = true;
+                }
 
                 if (_fairyLights != null)
                 {
@@ -112,7 +145,8 @@ namespace ChristmasTree
 
             _placedWorldPoints.Add(clamped);
             _usedLength += segLen;
-            _hasLastPreviewEnd = false;
+            _smoothedPreviewEnd = clamped;
+            _hasLastBulbPreview = false;
 
             if (_fairyLights != null)
                 _fairyLights.SetPoints(_placedWorldPoints, localSpace: false);
@@ -126,25 +160,40 @@ namespace ChristmasTree
                 return;
 
             Vector3 prev = _placedWorldPoints[_placedWorldPoints.Count - 1];
-            Vector3 previewEnd = hasValidSurface
+            Vector3 targetEnd = hasValidSurface
                 ? ClampToRemainingLength(prev, aimedWorldPoint, out _)
                 : prev;
 
-            if (_hasLastPreviewEnd && Vector3.Distance(_lastPreviewEnd, previewEnd) < previewRebuildThreshold)
-                return;
-
-            _lastPreviewEnd = previewEnd;
-            _hasLastPreviewEnd = true;
+            if (!_hasSmoothedPreview)
+            {
+                _smoothedPreviewEnd = targetEnd;
+                _hasSmoothedPreview = true;
+            }
+            else
+            {
+                _smoothedPreviewEnd = Vector3.Lerp(_smoothedPreviewEnd, targetEnd, Mathf.Clamp01(Time.deltaTime * previewSmoothSpeed));
+            }
 
             _previewPointsBuffer.Clear();
             for (int i = 0; i < _placedWorldPoints.Count; i++)
                 _previewPointsBuffer.Add(_placedWorldPoints[i]);
 
-            if (hasValidSurface && Vector3.Distance(prev, previewEnd) >= minSegmentLength * 0.5f)
-                _previewPointsBuffer.Add(previewEnd);
+            if (Vector3.Distance(prev, _smoothedPreviewEnd) >= minSegmentLength * 0.5f)
+                _previewPointsBuffer.Add(_smoothedPreviewEnd);
 
             _fairyLights.SagAmount = placedSagAmount;
-            _fairyLights.SetPoints(_previewPointsBuffer, localSpace: false);
+
+            bool shouldRebuildBulbs = !_hasLastBulbPreview || Vector3.Distance(_lastBulbPreviewEnd, _smoothedPreviewEnd) >= bulbPreviewRebuildThreshold;
+            if (shouldRebuildBulbs)
+            {
+                _lastBulbPreviewEnd = _smoothedPreviewEnd;
+                _hasLastBulbPreview = true;
+                _fairyLights.SetPoints(_previewPointsBuffer, localSpace: false);
+            }
+            else
+            {
+                _fairyLights.UpdateCableOnly(_previewPointsBuffer, localSpace: false);
+            }
         }
 
         public bool TryFinishPlacement(out Transform attachParent, out Vector3 rootPos, out Quaternion rootRot)
@@ -153,8 +202,15 @@ namespace ChristmasTree
             rootPos = Vector3.zero;
             rootRot = Quaternion.identity;
 
-            if (!IsPlacing || _placedWorldPoints.Count < 2 || _firstSurface == null)
+            if (!IsPlacing || _placedWorldPoints.Count < 2)
                 return false;
+
+            if (attachParent != null)
+            {
+                Vector3 ps = attachParent.lossyScale;
+                if (Mathf.Abs(ps.x - 1f) > 0.01f || Mathf.Abs(ps.y - 1f) > 0.01f || Mathf.Abs(ps.z - 1f) > 0.01f)
+                    attachParent = null;
+            }
 
             rootPos = _placedWorldPoints[0];
             rootRot = Quaternion.identity;
@@ -167,7 +223,11 @@ namespace ChristmasTree
                 return;
 
             IsPlacing = false;
-            _hasLastPreviewEnd = false;
+            _hasSmoothedPreview = false;
+            _hasLastBulbPreview = false;
+            transform.localScale = Vector3.one;
+            if (_spoolCollider != null)
+                _spoolCollider.enabled = true;
 
             _localPointsBuffer.Clear();
             for (int i = 0; i < _placedWorldPoints.Count; i++)
@@ -197,7 +257,11 @@ namespace ChristmasTree
                 return;
 
             IsPlacing = false;
-            _hasLastPreviewEnd = false;
+            _hasSmoothedPreview = false;
+            _hasLastBulbPreview = false;
+            transform.localScale = Vector3.one;
+            if (_spoolCollider != null)
+                _spoolCollider.enabled = true;
 
             if (_fairyLights == null)
                 _fairyLights = GetComponent<ProceduralFairyLights>();

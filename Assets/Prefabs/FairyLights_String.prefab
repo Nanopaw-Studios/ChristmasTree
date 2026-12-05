@@ -283,7 +283,7 @@ MonoBehaviour:
   _spectatorInterpolation: 2
   _enableTeleport: 0
   _teleportThreshold: 1
-  <PrefabId>k__BackingField: 6
+  <PrefabId>k__BackingField: 10
   <SpawnableCollectionId>k__BackingField: 0
   <AssetPathHash>k__BackingField: 8054496383141502707
   SceneId: 0
@@ -301,6 +301,7 @@ MonoBehaviour:
   NetworkBehaviours:
   - {fileID: 9098374867504304895}
   - {fileID: 6081446324929032244}
+  - {fileID: 4262028736104680414}
   InitializedParentNetworkBehaviour: {fileID: 0}
   InitializedNestedNetworkObjects: []
   RuntimeParentNetworkBehaviour: {fileID: 0}
@@ -311,7 +312,7 @@ MonoBehaviour:
   _initializeOrder: 0
   _preventDespawnOnDisconnect: 0
   _defaultDespawnType: 0
-  _initializedTimestamp: -8584052323083670583
+  _initializedTimestamp: -8584051665675378334
 --- !u!114 &9098374867504304895
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -582,13 +583,14 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 90e48d40c8d57d24a86021640932d21e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ChristmasTree.FairyLightSpool
-  maxLength: 4
+  maxLength: 6
   minSegmentLength: 0.2
   heldPreviewSpan: 0.65
   heldSagAmount: 0.12
   placedSagAmount: 0.35
   bulbScale: 0.45
-  previewRebuildThreshold: 0.04
+  bulbPreviewRebuildThreshold: 0.14
+  previewSmoothSpeed: 18
 --- !u!114 &4262028736104680414
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -601,9 +603,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 25c8d29771f34a74db97b05cc1d98f72, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ChristmasTree.Networking.NetworkFairyLightSync
-  _componentIndexCache: 255
+  _componentIndexCache: 2
   _addedNetworkObject: {fileID: 5905335059567745588}
-  _networkObjectCache: {fileID: 0}
+  _networkObjectCache: {fileID: 5905335059567745588}
   spool: {fileID: 0}
 --- !u!1 &4322549437915828838
 GameObject:

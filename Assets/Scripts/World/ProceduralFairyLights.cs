@@ -146,6 +146,31 @@ namespace ChristmasTree
             Regenerate();
         }
 
+        /// <summary>
+        /// Updates only the LineRenderer cable curve without rebuilding bulb GameObjects (ideal for smooth per-frame previews).
+        /// </summary>
+        public void UpdateCableOnly(IList<Vector3> points, bool localSpace = true)
+        {
+            useLocalSpace = localSpace;
+            if (controlPoints == null)
+                controlPoints = new List<Vector3>();
+            controlPoints.Clear();
+            if (points != null)
+            {
+                for (int i = 0; i < points.Count; i++)
+                    controlPoints.Add(points[i]);
+            }
+
+            EnsureDefaultsIfMissing();
+            if (controlPoints.Count < 2)
+            {
+                if (_lineRenderer != null)
+                    _lineRenderer.positionCount = 0;
+                return;
+            }
+            UpdateCableGeometry();
+        }
+
         public void AddPoint(Vector3 point)
         {
             if (controlPoints == null)

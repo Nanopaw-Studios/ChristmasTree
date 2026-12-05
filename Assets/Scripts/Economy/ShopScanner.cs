@@ -1,0 +1,275 @@
+using System;
+using System.Collections;
+using ChristmasTree.Networking;
+using FishNet.Connection;
+using FishNet.Object;
+using FishNet.Object.Synchronizing;
+using FishNet.Transporting;
+using UnityEngine;
+
+namespace ChristmasTree.Economy
+{
+    public class ShopScanner : NetworkBehaviour, IClickInteractable
+    {
+        [SerializeField] private Transform scanPoint;
+        [SerializeField] private Renderer indicatorRenderer;
+
+        [Header("Indicator Colors")]
+        [ColorUsage(true, true)] [SerializeField] private Color idleColor = new Color(0.20f, 0.65f, 1.4f, 1f);
+        [ColorUsage(true, true)] [SerializeField] private Color idleForegroundColor = new Color(0.45f, 1.1f, 2.0f, 1f);
+        [ColorUsage(true, true)] [SerializeField] private Color activeColor = new Color(0.18f, 2.2f, 0.35f, 1f);
+        [ColorUsage(true, true)] [SerializeField] private Color activeForegroundColor = new Color(0.55f, 3.2f, 0.65f, 1f);
+
+        private static readonly SyncTypeSettings ScannerSyncSettings = new SyncTypeSettings(
+            WritePermission.ServerOnly,
+            ReadPermission.Observers,
+            0f,
+            Channel.Reliable);
+
+        public readonly SyncVar<int> ActiveCustomerClientId = new SyncVar<int>(-1, ScannerSyncSettings);
+        public readonly SyncVar<string> ActiveCustomerName = new SyncVar<string>(string.Empty, ScannerSyncSettings);
+
+        private static readonly int ColorId = Shader.PropertyToID("_Color");
+        private static readonly int ForegroundColorId = Shader.PropertyToID("_Foreground_Color");
+
+        private float _nextCustomerValidationTime;
+
+        public event Action<int, string> OnCustomerChanged;
+
+        public bool HasActiveCustomer => ActiveCustomerClientId.Value >= 0;
+        public int CustomerClientId => ActiveCustomerClientId.Value;
+        public string CustomerName => ActiveCustomerName.Value;
+        public Vector3 ScanTargetWorldPosition => scanPoint != null ? scanPoint.position : transform.position + transform.forward * 0.15f;
+        public Quaternion ScanTargetWorldRotation => scanPoint != null ? scanPoint.rotation : transform.rotation;
+
+        public bool CanInteract => true;
+
+        public string PromptText => HasActiveCustomer
+            ? $"[LMB / E] Release Scanner ({ActiveCustomerName.Value})"
+            : "[LMB / E] Scan Badge to Shop";
+
+        private void Awake()
+        {
+            ActiveCustomerClientId.OnChange += HandleCustomerIdChanged;
+            ActiveCustomerName.OnChange += HandleCustomerNameChanged;
+        }
+
+        private void OnDestroy()
+        {
+            ActiveCustomerClientId.OnChange -= HandleCustomerIdChanged;
+            ActiveCustomerName.OnChange -= HandleCustomerNameChanged;
+        }
+
+        public override void OnStartServer()
+        {
+            base.OnStartServer();
+            if (ServerManager != null)
+                ServerManager.OnRemoteConnectionState += HandleRemoteConnectionState;
+        }
+
+        public override void OnStopServer()
+        {
+            base.OnStopServer();
+            if (ServerManager != null)
+                ServerManager.OnRemoteConnectionState -= HandleRemoteConnectionState;
+            ClearCustomerAuthority();
+        }
+
+        public override void OnStartClient()
+        {
+            base.OnStartClient();
+            UpdateIndicatorVisual(HasActiveCustomer);
+            OnCustomerChanged?.Invoke(ActiveCustomerClientId.Value, ActiveCustomerName.Value);
+        }
+
+        private void Update()
+        {
+            if ((!IsSpawned || IsServerInitialized) && HasActiveCustomer && Time.unscaledTime >= _nextCustomerValidationTime)
+            {
+                _nextCustomerValidationTime = Time.unscaledTime + 1.0f;
+                if (!IsCustomerStillValid(ActiveCustomerClientId.Value))
+                    ClearCustomerAuthority();
+            }
+        }
+
+        private void HandleRemoteConnectionState(NetworkConnection conn, RemoteConnectionStateArgs args)
+        {
+            if (args.ConnectionState == RemoteConnectionState.Stopped && conn != null && conn.ClientId == ActiveCustomerClientId.Value)
+                ClearCustomerAuthority();
+        }
+
+        public void OnInteract()
+        {
+            if (!IsSpawned)
+            {
+                if (!HasActiveCustomer)
+                {
+                    var player = FindAnyObjectByType<NetworkElfPlayer>();
+                    string name = ResolvePlayerName(player, 0);
+                    SetCustomerAuthority(0, name);
+                }
+                else
+                {
+                    ClearCustomerAuthority();
+                }
+                return;
+            }
+
+            RequestToggleCustomerServerRpc();
+        }
+
+        [ServerRpc(RequireOwnership = false)]
+        private void RequestToggleCustomerServerRpc(NetworkConnection sender = null)
+        {
+            if (sender == null || !sender.IsActive)
+                return;
+
+            if (!HasActiveCustomer)
+            {
+                NetworkElfPlayer player = FindPlayerForClient(sender.ClientId);
+                if (player == null)
+                    return;
+
+                string displayName = ResolvePlayerName(player, sender.ClientId);
+                SetCustomerAuthority(sender.ClientId, displayName);
+                PlayScanTapObserversRpc(sender.ClientId);
+            }
+            else
+            {
+                ClearCustomerAuthority();
+            }
+        }
+
+        public void ReleaseScanner()
+        {
+            if (!IsSpawned || IsServerInitialized)
+                ClearCustomerAuthority();
+            else
+                RequestReleaseServerRpc();
+        }
+
+        [ServerRpc(RequireOwnership = false)]
+        private void RequestReleaseServerRpc()
+        {
+            ClearCustomerAuthority();
+        }
+
+        private void SetCustomerAuthority(int clientId, string customerName)
+        {
+            ActiveCustomerName.Value = customerName;
+            ActiveCustomerClientId.Value = clientId;
+            if (!IsSpawned || !IsClientInitialized)
+            {
+                UpdateIndicatorVisual(true);
+                OnCustomerChanged?.Invoke(clientId, customerName);
+            }
+        }
+
+        private void ClearCustomerAuthority()
+        {
+            if (!HasActiveCustomer && string.IsNullOrEmpty(ActiveCustomerName.Value))
+                return;
+
+            ActiveCustomerName.Value = string.Empty;
+            ActiveCustomerClientId.Value = -1;
+            if (!IsSpawned || !IsClientInitialized)
+            {
+                UpdateIndicatorVisual(false);
+                OnCustomerChanged?.Invoke(-1, string.Empty);
+            }
+        }
+
+        private void HandleCustomerIdChanged(int prev, int next, bool asServer)
+        {
+            if (asServer && IsClientInitialized)
+                return;
+
+            UpdateIndicatorVisual(next >= 0);
+            OnCustomerChanged?.Invoke(next, ActiveCustomerName.Value);
+        }
+
+        private void HandleCustomerNameChanged(string prev, string next, bool asServer)
+        {
+            if (asServer && IsClientInitialized)
+                return;
+
+            OnCustomerChanged?.Invoke(ActiveCustomerClientId.Value, next);
+        }
+
+        [ObserversRpc]
+        private void PlayScanTapObserversRpc(int clientId)
+        {
+            if (ChristmasAudio.Instance != null)
+                ChristmasAudio.Instance.PlayWakeUpChime();
+
+            NetworkElfPlayer player = FindPlayerForClient(clientId);
+            if (player != null && player.TryGetComponent<PlayerBadgeController>(out var badge))
+                StartCoroutine(BriefBadgeFlashRoutine(badge));
+        }
+
+        private static IEnumerator BriefBadgeFlashRoutine(PlayerBadgeController badge)
+        {
+            if (badge == null || badge.IsScanning)
+                yield break;
+
+            badge.RefreshBadgeName();
+            badge.SetBadgeVisible(true);
+            yield return new WaitForSeconds(0.55f);
+            if (badge != null && !badge.IsScanning)
+                badge.SetBadgeVisible(false);
+        }
+
+        private void UpdateIndicatorVisual(bool active)
+        {
+            if (indicatorRenderer == null)
+                return;
+
+            Color mainCol = active ? activeColor : idleColor;
+            Color fgCol = active ? activeForegroundColor : idleForegroundColor;
+
+            Material[] mats = indicatorRenderer.materials;
+            if (mats != null && mats.Length > 0 && mats[0] != null)
+            {
+                if (mats[0].HasProperty(ColorId))
+                    mats[0].SetColor(ColorId, mainCol);
+                if (mats[0].HasProperty(ForegroundColorId))
+                    mats[0].SetColor(ForegroundColorId, fgCol);
+            }
+        }
+
+        private bool IsCustomerStillValid(int clientId)
+        {
+            if (clientId < 0)
+                return false;
+
+            if (IsSpawned)
+            {
+                if (ServerManager == null || !ServerManager.Clients.TryGetValue(clientId, out var conn) || conn == null || !conn.IsActive)
+                    return false;
+            }
+
+            return FindPlayerForClient(clientId) != null;
+        }
+
+        private static NetworkElfPlayer FindPlayerForClient(int clientId)
+        {
+            var players = FindObjectsByType<NetworkElfPlayer>();
+            for (int i = 0; i < players.Length; i++)
+            {
+                NetworkElfPlayer p = players[i];
+                if (p != null && p.gameObject.activeInHierarchy && (!p.IsSpawned || p.OwnerId == clientId))
+                    return p;
+            }
+            return null;
+        }
+
+        private static string ResolvePlayerName(NetworkElfPlayer player, int clientId)
+        {
+            if (player != null && !string.IsNullOrWhiteSpace(player.PlayerName.Value))
+                return player.PlayerName.Value;
+            if (player != null && player.TryGetComponent<PlayerBadgeController>(out var badge) && !string.IsNullOrWhiteSpace(badge.CurrentBadgeName))
+                return badge.CurrentBadgeName;
+            return $"Elf {clientId}";
+        }
+    }
+}

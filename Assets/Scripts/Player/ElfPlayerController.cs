@@ -55,6 +55,11 @@ namespace ChristmasTree
         private float _fatigueSpeedMultiplier = 1f;
         private float _fatigueSwayAmplitude;
         private bool _minigameLocked;
+        private float _upgradeSpeedMultiplier = 1f;
+        private float _upgradeJumpMultiplier = 1f;
+
+        public void SetUpgradeSpeedMultiplier(float multiplier) => _upgradeSpeedMultiplier = Mathf.Clamp(multiplier, 0.5f, 3.0f);
+        public void SetUpgradeJumpMultiplier(float multiplier) => _upgradeJumpMultiplier = Mathf.Clamp(multiplier, 0.5f, 2.5f);
 
         public bool IsSleepLocked => _sleepLocked;
         public bool IsMinigameLocked => _minigameLocked;
@@ -402,7 +407,7 @@ namespace ChristmasTree
                     _activeLadder = null;
                     hips.useGravity = true;
                     Vector3 v = hips.linearVelocity;
-                    v.y = Mathf.Sqrt(jumpHeight * 2f * 9.81f);
+                    v.y = Mathf.Sqrt(jumpHeight * _upgradeJumpMultiplier * 2f * 9.81f);
                     hips.linearVelocity = v;
                     _jumpGraceUntil = Time.time + 0.25f;
                     _jumpedThisFrame = true;
@@ -421,7 +426,7 @@ namespace ChristmasTree
                 }
             }
 
-            float speed = (_sprintHeld ? sprintSpeed : walkSpeed) * _fatigueSpeedMultiplier;
+            float speed = (_sprintHeld ? sprintSpeed : walkSpeed) * _fatigueSpeedMultiplier * _upgradeSpeedMultiplier;
             Vector3 targetHoriz = allowMove ? (fwd * _moveInput.y + right * _moveInput.x) * speed : Vector3.zero;
             Vector3 currentVel = hips.linearVelocity;
             Vector3 newHoriz = Vector3.Lerp(new Vector3(currentVel.x, 0f, currentVel.z), targetHoriz, Time.fixedDeltaTime * 22f);
@@ -439,7 +444,7 @@ namespace ChristmasTree
             }
             else if (allowMove && _jumpQueued && _isGrounded)
             {
-                vy = Mathf.Sqrt(jumpHeight * 2f * 9.81f);
+                vy = Mathf.Sqrt(jumpHeight * _upgradeJumpMultiplier * 2f * 9.81f);
                 _jumpGraceUntil = Time.time + 0.25f;
                 _jumpedThisFrame = true;
                 _jumpedForNetwork = true;

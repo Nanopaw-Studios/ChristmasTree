@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 17b2cbd3b6264bf44b9ba7e4ba60ccfd, type: 3}
+  m_Name: ShopUpgrade_ReachGloves
+  m_EditorClassIdentifier: Assembly-CSharp::ChristmasTree.Economy.ShopUpgradeDefinition
+  entryId: upg_reach_gloves
+  displayName: Long Reach Gloves
+  description: +25% interact reach per level
+  icon: {fileID: 0}
+  pricePmc: 50
+  category: 1
+  available: 1
+  effectType: 1
+  valuePerLevel: 0.25
+  repeatable: 1
+  maxLevel: 2

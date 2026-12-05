@@ -50,6 +50,10 @@ namespace ChristmasTree.Nursery
         private float _axeCursor;
         private float _axeTargetCenter = 0.5f;
         private float _axeCooldownUntil;
+        private float _qualityAccum;
+        private int _qualitySamples;
+
+        public static event System.Action<float> OnLocalMinigameCompleted;
 
         public static bool IsAnyActive => _instance != null && _instance._isActive;
         public static bool BlocksPauseEsc => _instance != null && (_instance._isActive || _instance._lastCancelFrame == Time.frameCount);
@@ -121,6 +125,8 @@ namespace ChristmasTree.Nursery
             _openedFrame = Time.frameCount;
             _cutProgress = 0f;
             _feedbackAlpha = 0f;
+            _qualityAccum = 0f;
+            _qualitySamples = 0;
 
             TreeSize size = branch.OwnerPlot != null ? branch.OwnerPlot.Size : TreeSize.Medium;
             _toughness = NurseryDefaults.GetBranchToughness(size);
@@ -230,6 +236,8 @@ namespace ChristmasTree.Nursery
                 {
                     _knifeHeat = 1f;
                     _knifeOverheated = true;
+                    _qualityAccum += 0.25f;
+                    _qualitySamples++;
                     NurseryAudio.EnsureInstance().PlayKnifeSlip();
                     _tool.TriggerCuttingStroke(-1f, true);
                     ShowFeedback("BLADE SLIPPED! Cool down", new Color(1f, 0.35f, 0.30f));
@@ -237,6 +245,8 @@ namespace ChristmasTree.Nursery
                 else
                 {
                     bool inSweetZone = _knifeHeat >= 0.40f && _knifeHeat <= 0.84f;
+                    _qualityAccum += inSweetZone ? 1.0f : 0.65f;
+                    _qualitySamples++;
                     float gain = (inSweetZone ? 0.115f : 0.065f) / _toughness;
                     _cutProgress = Mathf.Clamp01(_cutProgress + gain);
                     NurseryAudio.EnsureInstance().PlayKnifeScrape();
@@ -267,6 +277,8 @@ namespace ChristmasTree.Nursery
                 {
                     _shearsTension = 0f;
                     _shearsAwaitRelease = true;
+                    _qualityAccum += 0.25f;
+                    _qualitySamples++;
                     _cutProgress = Mathf.Clamp01(_cutProgress + (0.08f / _toughness));
                     NurseryAudio.EnsureInstance().PlayKnifeSlip();
                     _tool.TriggerCuttingStroke(-0.5f, true);
@@ -281,6 +293,8 @@ namespace ChristmasTree.Nursery
                 _shearsTension = 0f;
                 if (val >= 0.60f && val <= 0.88f)
                 {
+                    _qualityAccum += 1.0f;
+                    _qualitySamples++;
                     _cutProgress = Mathf.Clamp01(_cutProgress + (0.36f / _toughness));
                     NurseryAudio.EnsureInstance().PlayShearsSnap();
                     _tool.TriggerCuttingStroke(1f, true);
@@ -291,6 +305,8 @@ namespace ChristmasTree.Nursery
                 }
                 else
                 {
+                    _qualityAccum += 0.45f;
+                    _qualitySamples++;
                     _cutProgress = Mathf.Clamp01(_cutProgress + (0.11f / _toughness));
                     NurseryAudio.EnsureInstance().PlayKnifeScrape();
                     _tool.TriggerCuttingStroke(0.4f, true);
@@ -323,6 +339,8 @@ namespace ChristmasTree.Nursery
             if (hitRight || hitLeft)
             {
                 bool rhythm = _sawStrokeTimer <= 0.85f;
+                _qualityAccum += rhythm ? 1.0f : 0.65f;
+                _qualitySamples++;
                 float gain = (rhythm ? 0.27f : 0.20f) / _toughness;
                 _cutProgress = Mathf.Clamp01(_cutProgress + gain);
                 NurseryAudio.EnsureInstance().PlaySawStroke();
@@ -349,6 +367,8 @@ namespace ChristmasTree.Nursery
                 float dist = Mathf.Abs(_axeCursor - _axeTargetCenter);
                 if (dist <= 0.085f)
                 {
+                    _qualityAccum += 1.0f;
+                    _qualitySamples++;
                     _cutProgress = Mathf.Clamp01(_cutProgress + (0.85f / _toughness));
                     NurseryAudio.EnsureInstance().PlayAxeCleave();
                     _tool.TriggerCuttingStroke(1f, true);
@@ -359,6 +379,8 @@ namespace ChristmasTree.Nursery
                 }
                 else if (dist <= 0.22f)
                 {
+                    _qualityAccum += 0.65f;
+                    _qualitySamples++;
                     _cutProgress = Mathf.Clamp01(_cutProgress + (0.45f / _toughness));
                     NurseryAudio.EnsureInstance().PlayAxeChop();
                     _tool.TriggerCuttingStroke(0.75f, true);
@@ -369,6 +391,8 @@ namespace ChristmasTree.Nursery
                 }
                 else
                 {
+                    _qualityAccum += 0.25f;
+                    _qualitySamples++;
                     _cutProgress = Mathf.Clamp01(_cutProgress + (0.14f / _toughness));
                     NurseryAudio.EnsureInstance().PlayAxeSwing();
                     _tool.TriggerCuttingStroke(0.35f, true);
@@ -386,10 +410,14 @@ namespace ChristmasTree.Nursery
         private void CompleteCut()
         {
             HarvestableBranch targetBranch = _branch;
+            float quality = _qualitySamples > 0 ? Mathf.Clamp01(_qualityAccum / _qualitySamples) : 0.75f;
             EndMinigameInternal();
 
             if (targetBranch != null && targetBranch.OwnerPlot != null && targetBranch.CanChop)
+            {
                 targetBranch.OwnerPlot.RequestChopBranch(targetBranch.BranchIndex);
+                OnLocalMinigameCompleted?.Invoke(quality);
+            }
         }
 
         private void CancelMinigame(bool playAudio)

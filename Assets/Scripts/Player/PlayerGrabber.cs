@@ -53,6 +53,9 @@ namespace ChristmasTree
         private bool _hasOverrideIk;
         private Vector3 _overrideIkTarget;
         private float _overrideIkWeight;
+        private float _upgradeReachMultiplier = 1f;
+
+        public void SetUpgradeReachMultiplier(float multiplier) => _upgradeReachMultiplier = Mathf.Clamp(multiplier, 0.5f, 3.0f);
 
         public void SetOverrideIk(Vector3 worldPos, float weight)
         {
@@ -513,7 +516,7 @@ namespace ChristmasTree
 
             int layerMask = ~(1 << 2);
             Ray ray = new Ray(playerCamera.transform.position, playerCamera.transform.forward);
-            if (Physics.Raycast(ray, out bestHit, reachDistance, layerMask, QueryTriggerInteraction.Collide))
+            if (Physics.Raycast(ray, out bestHit, reachDistance * _upgradeReachMultiplier, layerMask, QueryTriggerInteraction.Collide))
             {
                 if (!IsPlayerCollider(bestHit.collider) && IsValidTargetCollider(bestHit.collider))
                     return true;

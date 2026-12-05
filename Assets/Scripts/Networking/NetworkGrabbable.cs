@@ -50,6 +50,8 @@ namespace ChristmasTree.Networking
             0f,
             Channel.Reliable);
 
+        public static event Action<int, GrabbableItem> OnServerItemAttached;
+
         public readonly SyncVar<NetItemState> SyncedState = new SyncVar<NetItemState>(StateSyncSettings);
 
         private PlayerGrabber _pendingRequester;
@@ -228,6 +230,7 @@ namespace ChristmasTree.Networking
                 HolderClientId = -1,
                 SocketId = socketId
             };
+            OnServerItemAttached?.Invoke(sender != null ? sender.ClientId : -1, grabbableItem);
         }
 
         [ServerRpc(RequireOwnership = false)]
@@ -251,6 +254,7 @@ namespace ChristmasTree.Networking
                 LocalPos = localPos,
                 LocalRot = localRot
             };
+            OnServerItemAttached?.Invoke(sender != null ? sender.ClientId : -1, grabbableItem);
         }
 
         private void OnSyncedStateChanged(NetItemState prev, NetItemState next, bool asServer)

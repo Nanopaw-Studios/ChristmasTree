@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 61067a64360911f438ed32cf132e0d23, type: 3}
+  m_Name: ShopItem_PresentGold
+  m_EditorClassIdentifier: Assembly-CSharp::ChristmasTree.Economy.ShopItemDefinition
+  entryId: item_present_gold
+  displayName: Gold Present
+  description: Gift box for under the tree
+  icon: {fileID: 0}
+  pricePmc: 30
+  category: 0
+  available: 1
+  itemPrefab: {fileID: 2174671453120965151, guid: ecd74cd00ab9b174c9341173115b571f, type: 3}
+  maxStockPerShift: -1
+  deliveryImpulseMultiplier: 1
+  spawnEulerOffset: {x: 0, y: 0, z: 0}

@@ -186,8 +186,20 @@ namespace ChristmasTree
             ClearGenerated();
         }
 
+        private bool IsPrefabAsset()
+        {
+#if UNITY_EDITOR
+            return PrefabUtility.IsPartOfPrefabAsset(gameObject);
+#else
+            return false;
+#endif
+        }
+
         public void ClearGenerated()
         {
+            if (IsPrefabAsset())
+                return;
+
             if (_lineRenderer == null)
                 _lineRenderer = GetComponent<LineRenderer>();
             if (_lineRenderer != null)
@@ -205,7 +217,7 @@ namespace ChristmasTree
 
         public void Regenerate()
         {
-            if (_isRegenerating)
+            if (IsPrefabAsset() || _isRegenerating)
                 return;
 
             _isRegenerating = true;
@@ -231,19 +243,25 @@ namespace ChristmasTree
 
         private void Awake()
         {
+            if (IsPrefabAsset())
+                return;
+
             _lineRenderer = GetComponent<LineRenderer>();
             ApplySavedOrRegenerateColors();
         }
 
         private void OnEnable()
         {
+            if (IsPrefabAsset())
+                return;
+
             _lineRenderer = GetComponent<LineRenderer>();
             ApplySavedOrRegenerateColors();
         }
 
         private void LateUpdate()
         {
-            if (_isRegenerating)
+            if (IsPrefabAsset() || _isRegenerating)
                 return;
 
             if (transform.hasChanged)
@@ -263,20 +281,23 @@ namespace ChristmasTree
 #if UNITY_EDITOR
         private void Reset()
         {
+            if (IsPrefabAsset())
+                return;
+
             EnsureDefaultsIfMissing();
             Regenerate();
         }
 
         private void OnValidate()
         {
-            if (_isRegenerating || _editorRegenQueued)
+            if (IsPrefabAsset() || _isRegenerating || _editorRegenQueued)
                 return;
 
             _editorRegenQueued = true;
             EditorApplication.delayCall += () =>
             {
                 _editorRegenQueued = false;
-                if (this == null || gameObject == null)
+                if (this == null || gameObject == null || IsPrefabAsset())
                     return;
                 if (Application.isPlaying)
                     return;

@@ -102,6 +102,7 @@ namespace ChristmasTree
         }
 
         public bool IsRemoteProxy { get; set; }
+        public bool IsThirdPerson => _thirdPerson;
         public bool IsRagdolled => _isRagdolled;
         public float Yaw => _yaw;
         public float Pitch => _pitch;

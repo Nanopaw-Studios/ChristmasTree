@@ -48,6 +48,22 @@ namespace ChristmasTree
         private bool _suppressNextPrimaryUp;
         private TreeGrowPlot[] _cachedGrowPlots;
         private Outline _hoveredOutline;
+        private bool _hasOverrideIk;
+        private Vector3 _overrideIkTarget;
+        private float _overrideIkWeight;
+
+        public void SetOverrideIk(Vector3 worldPos, float weight)
+        {
+            _hasOverrideIk = true;
+            _overrideIkTarget = worldPos;
+            _overrideIkWeight = Mathf.Clamp01(weight);
+        }
+
+        public void ClearOverrideIk()
+        {
+            _hasOverrideIk = false;
+            _overrideIkWeight = 0f;
+        }
 
         private void OnDisable()
         {
@@ -106,6 +122,8 @@ namespace ChristmasTree
         {
             get
             {
+                if (_hasOverrideIk)
+                    return _overrideIkWeight;
                 if (_heldItem != null || _activeLever != null)
                     return 1.0f;
                 return _aimIkWeight;
@@ -115,6 +133,8 @@ namespace ChristmasTree
         {
             get
             {
+                if (_hasOverrideIk)
+                    return _overrideIkTarget;
                 if (_heldItem != null)
                     return _heldItem.GetGripWorldPosition(CarryOrigin.position);
                 if (_activeLever != null)

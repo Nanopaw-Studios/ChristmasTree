@@ -136,11 +136,11 @@ namespace ChristmasTree.Networking
 
         public void RequestAttachFree(Transform surfaceParent, Vector3 worldPos, Quaternion worldRot)
         {
-            if (surfaceParent == null)
+            if (surfaceParent == null || !TryEncodeParent(surfaceParent, out int parentNetId, out string relPath))
+            {
+                RequestAttachFreeServerRpc(-1, string.Empty, worldPos, worldRot);
                 return;
-
-            if (!TryEncodeParent(surfaceParent, out int parentNetId, out string relPath))
-                return;
+            }
 
             Vector3 localPos = surfaceParent.InverseTransformPoint(worldPos);
             Quaternion localRot = Quaternion.Inverse(surfaceParent.rotation) * worldRot;
@@ -236,8 +236,9 @@ namespace ChristmasTree.Networking
             if (Owner != null && Owner.IsValid && sender != null && Owner.ClientId != sender.ClientId)
                 return;
 
-            Transform parentTf = ResolveParent(parentNetId, relPath);
-            if (parentTf == null || grabbableItem == null)
+            bool isWorldRoot = parentNetId < 0 && string.IsNullOrEmpty(relPath);
+            Transform parentTf = isWorldRoot ? null : ResolveParent(parentNetId, relPath);
+            if ((!isWorldRoot && parentTf == null) || grabbableItem == null)
                 return;
 
             RemoveOwnership();
@@ -284,12 +285,19 @@ namespace ChristmasTree.Networking
                     break;
 
                 case NetAttachMode.FreeSurface:
-                    Transform parentTf = ResolveParent(state.FreeParentNetId, state.FreeParentPath);
-                    if (parentTf != null)
+                    if (state.FreeParentNetId < 0 && string.IsNullOrEmpty(state.FreeParentPath))
                     {
-                        Vector3 worldPos = parentTf.TransformPoint(state.LocalPos);
-                        Quaternion worldRot = parentTf.rotation * state.LocalRot;
-                        grabbableItem.AttachFreeToSurface(parentTf, worldPos, worldRot);
+                        grabbableItem.AttachFreeToSurface(null, state.LocalPos, state.LocalRot);
+                    }
+                    else
+                    {
+                        Transform parentTf = ResolveParent(state.FreeParentNetId, state.FreeParentPath);
+                        if (parentTf != null)
+                        {
+                            Vector3 worldPos = parentTf.TransformPoint(state.LocalPos);
+                            Quaternion worldRot = parentTf.rotation * state.LocalRot;
+                            grabbableItem.AttachFreeToSurface(parentTf, worldPos, worldRot);
+                        }
                     }
                     break;
             }

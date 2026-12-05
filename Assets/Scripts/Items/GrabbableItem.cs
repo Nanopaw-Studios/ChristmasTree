@@ -332,6 +332,13 @@ namespace ChristmasTree
             State = ItemState.Attached;
             _currentSocket = null;
 
+            if (surfaceParent != null && GetComponent<FairyLightSpool>() != null)
+            {
+                Vector3 ps = surfaceParent.lossyScale;
+                if (Mathf.Abs(ps.x - 1f) > 0.01f || Mathf.Abs(ps.y - 1f) > 0.01f || Mathf.Abs(ps.z - 1f) > 0.01f)
+                    surfaceParent = null;
+            }
+
             transform.SetParent(surfaceParent, true);
             transform.position = worldPos;
             transform.rotation = worldRot;

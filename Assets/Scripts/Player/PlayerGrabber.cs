@@ -197,6 +197,8 @@ namespace ChristmasTree
             if (_heldItem == null)
                 return;
             GrabbableItem item = _heldItem;
+            if (item.TryGetComponent<FairyLightSpool>(out var spool) && spool.IsPlacing)
+                spool.CancelPlacement();
             _heldItem = null;
             if (item.TryGetComponent<NetworkGrabbable>(out NetworkGrabbable netItem) && netItem.IsSpawned)
                 netItem.RequestRelease(Vector3.zero, Vector3.zero);
@@ -281,6 +283,12 @@ namespace ChristmasTree
                 if (primaryUp)
                     _isInitialGrabHold = false;
 
+                if (_heldItem.TryGetComponent<FairyLightSpool>(out FairyLightSpool heldSpool))
+                {
+                    UpdateFairyLightSpoolPlacement(heldSpool, primaryDown, throwDown);
+                    return;
+                }
+
                 UpdateHeldDiscovery();
 
                 if (_targetedToolTarget != null && _heldItem.TryGetComponent<NurseryTool>(out NurseryTool heldTool))
@@ -338,6 +346,9 @@ namespace ChristmasTree
         private void FixedUpdate()
         {
             if (IsRemoteProxy || _heldItem == null)
+                return;
+
+            if (_heldItem.TryGetComponent<FairyLightSpool>(out var spool) && spool.IsPlacing)
                 return;
 
             Transform origin = CarryOrigin;
@@ -582,6 +593,8 @@ namespace ChristmasTree
             _suppressNextPrimaryUp = false;
             Collider[] playerCols = _activeRagdoll != null ? _activeRagdoll.RagdollColliders : null;
             _heldItem.BeginHold(holdPoint, playerCols);
+            if (_heldItem.TryGetComponent<FairyLightSpool>(out FairyLightSpool spool))
+                spool.OnPickedUp();
             if (playerController != null)
             {
                 playerController.SetCarrying(true);
@@ -862,6 +875,129 @@ namespace ChristmasTree
             }
         }
 
+        private void UpdateFairyLightSpoolPlacement(FairyLightSpool spool, bool primaryDown, bool throwDown)
+        {
+            bool hasSurface = TryFindFairyLightSurface(out Transform hitSurface, out Vector3 hitPoint);
+            if (spool.IsPlacing)
+                spool.UpdateLivePreview(hitPoint, hasSurface);
+
+            if (!spool.IsPlacing)
+            {
+                CurrentPrompt = hasSurface
+                    ? $"Aim at surface — [LMB / E] Start {spool.MaxLength:0.#}m Fairy Lights | [RMB] Throw"
+                    : $"Holding {_heldItem.DisplayName} ({spool.RemainingLength:0.#}m) — [LMB / E] Drop | [RMB] Throw";
+            }
+            else if (spool.PlacedPointCount < 2)
+            {
+                CurrentPrompt = $"[LMB / E] Place Next Point ({spool.RemainingLength:F1}m left) | [RMB] Cancel";
+            }
+            else
+            {
+                CurrentPrompt = $"[LMB / E] Place Next Point ({spool.RemainingLength:F1}m left) | [RMB] Finish String";
+            }
+            HasInteractTarget = true;
+
+            if (throwDown)
+            {
+                if (spool.IsPlacing)
+                {
+                    if (spool.PlacedPointCount >= 2)
+                        FinishFairyLightSpool(_heldItem, spool);
+                    else
+                        spool.CancelPlacement();
+                }
+                else
+                {
+                    ThrowHeldItem();
+                }
+                return;
+            }
+
+            if (primaryDown && Time.time - _grabbedAtTime > 0.15f)
+            {
+                if (hasSurface)
+                {
+                    bool autoFinished = spool.BeginOrAddPoint(hitPoint, hitSurface);
+                    if (ChristmasAudio.Instance != null)
+                        ChristmasAudio.Instance.PlayPickup();
+                    if (autoFinished)
+                        FinishFairyLightSpool(_heldItem, spool);
+                }
+                else if (!spool.IsPlacing)
+                {
+                    ReleaseOrAttachHeldItem();
+                }
+            }
+        }
+
+        private bool TryFindFairyLightSurface(out Transform surfaceParent, out Vector3 hitPoint)
+        {
+            surfaceParent = null;
+            hitPoint = Vector3.zero;
+            if (playerCamera == null)
+                return false;
+
+            Ray ray = new Ray(playerCamera.transform.position, playerCamera.transform.forward);
+            RaycastHit[] hits = Physics.RaycastAll(ray, treeAttachReach + 6f, ~(1 << 2), QueryTriggerInteraction.Ignore);
+            float bestDist = float.MaxValue;
+            RaycastHit bestHit = default;
+            bool found = false;
+
+            for (int i = 0; i < hits.Length; i++)
+            {
+                Collider c = hits[i].collider;
+                if (c == null || IsPlayerCollider(c) || (_heldItem != null && c.transform.IsChildOf(_heldItem.transform)))
+                    continue;
+                if (hits[i].distance < bestDist)
+                {
+                    bestDist = hits[i].distance;
+                    bestHit = hits[i];
+                    found = true;
+                }
+            }
+
+            if (!found)
+                return false;
+
+            surfaceParent = bestHit.collider.transform;
+            Vector3 normal = bestHit.normal.sqrMagnitude > 0.001f ? bestHit.normal.normalized : Vector3.up;
+            hitPoint = bestHit.point + normal * 0.10f;
+            return true;
+        }
+
+        private void FinishFairyLightSpool(GrabbableItem item, FairyLightSpool spool)
+        {
+            if (item == null || spool == null)
+                return;
+            if (!spool.TryFinishPlacement(out Transform attachParent, out Vector3 rootPos, out Quaternion rootRot))
+                return;
+
+            _heldItem = null;
+            if (playerController != null)
+            {
+                playerController.SetCarrying(false);
+                playerController.SetHeldItemRadius(0f);
+            }
+            _holdDistanceAdjust = 0f;
+            _isInitialGrabHold = false;
+            _suppressNextPrimaryUp = false;
+            ClearSocketVisuals();
+
+            bool isNet = item.TryGetComponent<NetworkGrabbable>(out NetworkGrabbable netItem) && netItem.IsSpawned;
+            if (isNet)
+                netItem.RequestAttachFree(attachParent, rootPos, rootRot);
+            item.AttachFreeToSurface(attachParent, rootPos, rootRot);
+            spool.FinalizeAfterAttach();
+
+            if (attachSparkleFx != null)
+            {
+                attachSparkleFx.transform.position = rootPos;
+                attachSparkleFx.Play();
+            }
+            if (ChristmasAudio.Instance != null)
+                ChristmasAudio.Instance.PlayAttach(item.Category);
+        }
+
         private bool TryFindFreeTreeSurface(Vector3 camPos, Vector3 camFwd, out Transform parentTf, out Vector3 pos, out Quaternion rot)
         {
             parentTf = null;
@@ -1020,7 +1156,7 @@ namespace ChristmasTree
         {
             DestroyGhostPreview();
             bool isSapling = _heldItem != null && _heldItem.GetComponent<SaplingItem>() != null;
-            if (_heldItem == null || (_heldItem.SocketType == SocketType.None && !isSapling) || _heldItem.VisualRoot == null)
+            if (_heldItem == null || _heldItem.GetComponent<FairyLightSpool>() != null || (_heldItem.SocketType == SocketType.None && !isSapling) || _heldItem.VisualRoot == null)
                 return;
 
             _ghostPreviewObj = Instantiate(_heldItem.VisualRoot.gameObject);

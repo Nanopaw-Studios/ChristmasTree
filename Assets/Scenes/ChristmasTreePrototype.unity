@@ -22046,6 +22046,7 @@ GameObject:
   m_Component:
   - component: {fileID: 230729921}
   - component: {fileID: 230729922}
+  - component: {fileID: 230729923}
   m_Layer: 0
   m_Name: Crate_StarTopper
   m_TagString: Untagged
@@ -22091,6 +22092,24 @@ MonoBehaviour:
   - {fileID: 5136042819737730749, guid: 43caec0c12ca9bb41b7a213ead2434de, type: 3}
   spawnPoint: {fileID: 1276361307}
   bounceVisual: {fileID: 1548748923}
+--- !u!114 &230729923
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 230729920}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5fea29bb7c508c244a1f805a5fd3fc4d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Outline
+  outlineMode: 1
+  outlineColor: {r: 1, g: 0.92, b: 0.45, a: 1}
+  outlineWidth: 4
+  precomputeOutline: 0
+  bakeKeys: []
+  bakeValues: []
 --- !u!1 &232578761
 GameObject:
   m_ObjectHideFlags: 0
@@ -24934,6 +24953,7 @@ GameObject:
   - component: {fileID: 275886096}
   - component: {fileID: 275886095}
   - component: {fileID: 275886094}
+  - component: {fileID: 275886100}
   m_Layer: 0
   m_Name: Bed (3)
   m_TagString: Untagged
@@ -25114,6 +25134,24 @@ Transform:
   - {fileID: 686915341}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 90, z: 0}
+--- !u!114 &275886100
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 275886093}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5fea29bb7c508c244a1f805a5fd3fc4d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Outline
+  outlineMode: 1
+  outlineColor: {r: 1, g: 0.92, b: 0.45, a: 1}
+  outlineWidth: 4
+  precomputeOutline: 0
+  bakeKeys: []
+  bakeValues: []
 --- !u!1 &278095684
 GameObject:
   m_ObjectHideFlags: 9
@@ -26381,6 +26419,7 @@ GameObject:
   m_Component:
   - component: {fileID: 298704092}
   - component: {fileID: 298704093}
+  - component: {fileID: 298704094}
   m_Layer: 0
   m_Name: Crate_SmallBranches
   m_TagString: Untagged
@@ -26426,6 +26465,24 @@ MonoBehaviour:
   - {fileID: 4421152535584236733, guid: 2ee79efb2b61c954eb6e5ea808d046be, type: 3}
   spawnPoint: {fileID: 1137757813}
   bounceVisual: {fileID: 1420495701}
+--- !u!114 &298704094
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 298704091}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5fea29bb7c508c244a1f805a5fd3fc4d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Outline
+  outlineMode: 1
+  outlineColor: {r: 1, g: 0.92, b: 0.45, a: 1}
+  outlineWidth: 4
+  precomputeOutline: 0
+  bakeKeys: []
+  bakeValues: []
 --- !u!1 &300560987
 GameObject:
   m_ObjectHideFlags: 0
@@ -35414,7 +35471,7 @@ MonoBehaviour:
   boxColliders: 91
   meshColliders: 0
   triggerVolumes: 0
-  buildMilliseconds: 0.0753
+  buildMilliseconds: 9.8179
 --- !u!114 &400198178
 MonoBehaviour:
   m_ObjectHideFlags: 9
@@ -54433,6 +54490,7 @@ GameObject:
   - component: {fileID: 654107880}
   - component: {fileID: 654107879}
   - component: {fileID: 654107878}
+  - component: {fileID: 654107884}
   m_Layer: 0
   m_Name: Bed (2)
   m_TagString: Untagged
@@ -54613,6 +54671,24 @@ Transform:
   - {fileID: 100568959}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 90, z: 0}
+--- !u!114 &654107884
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 654107877}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5fea29bb7c508c244a1f805a5fd3fc4d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Outline
+  outlineMode: 1
+  outlineColor: {r: 1, g: 0.92, b: 0.45, a: 1}
+  outlineWidth: 4
+  precomputeOutline: 0
+  bakeKeys: []
+  bakeValues: []
 --- !u!1 &656674161
 GameObject:
   m_ObjectHideFlags: 0
@@ -56335,6 +56411,7 @@ GameObject:
   - component: {fileID: 686179416}
   - component: {fileID: 686179415}
   - component: {fileID: 686179414}
+  - component: {fileID: 686179417}
   m_Layer: 0
   m_Name: SpringBoostPad
   m_TagString: Untagged
@@ -56556,6 +56633,24 @@ MonoBehaviour:
   _preventDespawnOnDisconnect: 0
   _defaultDespawnType: 0
   _initializedTimestamp: 0
+--- !u!114 &686179417
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 686179409}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5fea29bb7c508c244a1f805a5fd3fc4d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Outline
+  outlineMode: 1
+  outlineColor: {r: 1, g: 0.92, b: 0.45, a: 1}
+  outlineWidth: 4
+  precomputeOutline: 0
+  bakeKeys: []
+  bakeValues: []
 --- !u!1 &686915340
 GameObject:
   m_ObjectHideFlags: 0
@@ -61813,6 +61908,7 @@ GameObject:
   - component: {fileID: 735125005}
   - component: {fileID: 735125004}
   - component: {fileID: 735125003}
+  - component: {fileID: 735125009}
   m_Layer: 0
   m_Name: Bed (1)
   m_TagString: Untagged
@@ -61993,6 +62089,24 @@ Transform:
   - {fileID: 918364838}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: -90, z: 0}
+--- !u!114 &735125009
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 735125002}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5fea29bb7c508c244a1f805a5fd3fc4d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Outline
+  outlineMode: 1
+  outlineColor: {r: 1, g: 0.92, b: 0.45, a: 1}
+  outlineWidth: 4
+  precomputeOutline: 0
+  bakeKeys: []
+  bakeValues: []
 --- !u!1 &735861505
 GameObject:
   m_ObjectHideFlags: 0
@@ -75523,6 +75637,7 @@ GameObject:
   m_Component:
   - component: {fileID: 911738043}
   - component: {fileID: 911738044}
+  - component: {fileID: 911738045}
   m_Layer: 0
   m_Name: Crate_MediumBranches
   m_TagString: Untagged
@@ -75568,6 +75683,24 @@ MonoBehaviour:
   - {fileID: 3121048588112605416, guid: 0999dc0134caf9242957efc9d536bacc, type: 3}
   spawnPoint: {fileID: 1480028200}
   bounceVisual: {fileID: 1435361381}
+--- !u!114 &911738045
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 911738042}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5fea29bb7c508c244a1f805a5fd3fc4d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Outline
+  outlineMode: 1
+  outlineColor: {r: 1, g: 0.92, b: 0.45, a: 1}
+  outlineWidth: 4
+  precomputeOutline: 0
+  bakeKeys: []
+  bakeValues: []
 --- !u!1 &915420877
 GameObject:
   m_ObjectHideFlags: 0
@@ -83829,6 +83962,7 @@ GameObject:
   - component: {fileID: 1031768885}
   - component: {fileID: 1031768889}
   - component: {fileID: 1031768888}
+  - component: {fileID: 1031768890}
   m_Layer: 0
   m_Name: FinaleSwitchPost
   m_TagString: Untagged
@@ -83987,6 +84121,24 @@ MonoBehaviour:
   _preventDespawnOnDisconnect: 0
   _defaultDespawnType: 0
   _initializedTimestamp: 0
+--- !u!114 &1031768890
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1031768884}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5fea29bb7c508c244a1f805a5fd3fc4d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Outline
+  outlineMode: 1
+  outlineColor: {r: 1, g: 0.92, b: 0.45, a: 1}
+  outlineWidth: 4
+  precomputeOutline: 0
+  bakeKeys: []
+  bakeValues: []
 --- !u!1 &1032389195
 GameObject:
   m_ObjectHideFlags: 0
@@ -88546,6 +88698,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1116199802}
   - component: {fileID: 1116199803}
+  - component: {fileID: 1116199804}
   m_Layer: 0
   m_Name: Crate_LargeBranches
   m_TagString: Untagged
@@ -88593,6 +88746,24 @@ MonoBehaviour:
   - {fileID: 6933272348962230761, guid: b20b597c219a1184d851bee0d39725bb, type: 3}
   spawnPoint: {fileID: 1716645919}
   bounceVisual: {fileID: 725556993}
+--- !u!114 &1116199804
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1116199801}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5fea29bb7c508c244a1f805a5fd3fc4d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Outline
+  outlineMode: 1
+  outlineColor: {r: 1, g: 0.92, b: 0.45, a: 1}
+  outlineWidth: 4
+  precomputeOutline: 0
+  bakeKeys: []
+  bakeValues: []
 --- !u!1 &1117047449
 GameObject:
   m_ObjectHideFlags: 0
@@ -89889,6 +90060,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1140435149}
   - component: {fileID: 1140435150}
+  - component: {fileID: 1140435151}
   m_Layer: 0
   m_Name: Crate_Baubles
   m_TagString: Untagged
@@ -89938,6 +90110,24 @@ MonoBehaviour:
   - {fileID: 5232081976609416896, guid: 3354289f0430b8644ae988edb36fb093, type: 3}
   spawnPoint: {fileID: 1735085323}
   bounceVisual: {fileID: 2127014148}
+--- !u!114 &1140435151
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1140435148}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5fea29bb7c508c244a1f805a5fd3fc4d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Outline
+  outlineMode: 1
+  outlineColor: {r: 1, g: 0.92, b: 0.45, a: 1}
+  outlineWidth: 4
+  precomputeOutline: 0
+  bakeKeys: []
+  bakeValues: []
 --- !u!1 &1142199499
 GameObject:
   m_ObjectHideFlags: 0
@@ -125453,6 +125643,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1568400506}
   - component: {fileID: 1568400507}
+  - component: {fileID: 1568400508}
   m_Layer: 0
   m_Name: Crate_Presents
   m_TagString: Untagged
@@ -125501,6 +125692,24 @@ MonoBehaviour:
   - {fileID: 792026327629719528, guid: ecd74cd00ab9b174c9341173115b571f, type: 3}
   spawnPoint: {fileID: 444955382}
   bounceVisual: {fileID: 1821927886}
+--- !u!114 &1568400508
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1568400505}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5fea29bb7c508c244a1f805a5fd3fc4d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Outline
+  outlineMode: 1
+  outlineColor: {r: 1, g: 0.92, b: 0.45, a: 1}
+  outlineWidth: 4
+  precomputeOutline: 0
+  bakeKeys: []
+  bakeValues: []
 --- !u!1 &1568751351
 GameObject:
   m_ObjectHideFlags: 0
@@ -144608,6 +144817,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1775840319}
   - component: {fileID: 1775840320}
+  - component: {fileID: 1775840321}
   m_Layer: 0
   m_Name: Crate_FairyLights
   m_TagString: Untagged
@@ -144653,6 +144863,24 @@ MonoBehaviour:
   - {fileID: 5524101554756375697, guid: b1b70c22a9a7024428278a7727d530ae, type: 3}
   spawnPoint: {fileID: 682558265}
   bounceVisual: {fileID: 968842995}
+--- !u!114 &1775840321
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1775840318}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5fea29bb7c508c244a1f805a5fd3fc4d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Outline
+  outlineMode: 1
+  outlineColor: {r: 1, g: 0.92, b: 0.45, a: 1}
+  outlineWidth: 4
+  precomputeOutline: 0
+  bakeKeys: []
+  bakeValues: []
 --- !u!1 &1777383036
 GameObject:
   m_ObjectHideFlags: 0
@@ -174592,6 +174820,7 @@ GameObject:
   - component: {fileID: 3469287838532265341}
   - component: {fileID: 3469287838532265340}
   - component: {fileID: 3469287838532265339}
+  - component: {fileID: 3469287838532265342}
   m_Layer: 0
   m_Name: Bed
   m_TagString: Untagged
@@ -174629,6 +174858,7 @@ GameObject:
   - component: {fileID: 3469287837192717600}
   - component: {fileID: 3469287837192717599}
   - component: {fileID: 3469287837192717601}
+  - component: {fileID: 3469287837192717602}
   m_Layer: 0
   m_Name: Scanner
   m_TagString: Untagged
@@ -174761,6 +174991,7 @@ GameObject:
   - component: {fileID: 8975366916777205998}
   - component: {fileID: 8975366916777206003}
   - component: {fileID: 8975366916777206002}
+  - component: {fileID: 8975366916777206004}
   m_Layer: 0
   m_Name: Lever
   m_TagString: Untagged
@@ -174881,6 +175112,24 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 0.02600001, y: 0.02000001, z: 0.011603879}
   m_Center: {x: 0, y: 0, z: 0.00080193736}
+--- !u!114 &3469287837192717602
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 919132149553811457}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5fea29bb7c508c244a1f805a5fd3fc4d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Outline
+  outlineMode: 1
+  outlineColor: {r: 1, g: 0.92, b: 0.45, a: 1}
+  outlineWidth: 4
+  precomputeOutline: 0
+  bakeKeys: []
+  bakeValues: []
 --- !u!33 &3469287838532265338
 MeshFilter:
   m_ObjectHideFlags: 0
@@ -174988,6 +175237,24 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 4.193426, y: 1.5540295, z: 2.1724136}
   m_Center: {x: 0.000026583672, y: 0.07019821, z: 0}
+--- !u!114 &3469287838532265342
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 919132148214214757}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5fea29bb7c508c244a1f805a5fd3fc4d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Outline
+  outlineMode: 1
+  outlineColor: {r: 1, g: 0.92, b: 0.45, a: 1}
+  outlineWidth: 4
+  precomputeOutline: 0
+  bakeKeys: []
+  bakeValues: []
 --- !u!23 &4905981736133944230
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -175575,6 +175842,24 @@ MonoBehaviour:
   _preventDespawnOnDisconnect: 0
   _defaultDespawnType: 0
   _initializedTimestamp: 0
+--- !u!114 &8975366916777206004
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2717877356261789523}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5fea29bb7c508c244a1f805a5fd3fc4d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Outline
+  outlineMode: 1
+  outlineColor: {r: 1, g: 0.92, b: 0.45, a: 1}
+  outlineWidth: 4
+  precomputeOutline: 0
+  bakeKeys: []
+  bakeValues: []
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

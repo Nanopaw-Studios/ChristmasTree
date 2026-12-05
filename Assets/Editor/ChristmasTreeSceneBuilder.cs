@@ -231,13 +231,22 @@ namespace ChristmasTree.Editor
         private static Material CreateLitMat(string matName, Color baseColor, float smoothness, float metallic, Color? emission = null)
         {
             string path = $"{MatFolder}/{matName}.mat";
-            if (AssetDatabase.LoadAssetAtPath<Material>(path) != null)
-                AssetDatabase.DeleteAsset(path);
 
             Shader shader = Shader.Find("Universal Render Pipeline/Custom/TriplanarLit")
                          ?? Shader.Find("Universal Render Pipeline/Lit");
-            Material mat = new Material(shader) { name = matName };
-            mat.SetColor("_BaseColor", baseColor);
+
+            // Reuse an existing material rather than replacing it: rebuilding the scene used to
+            // delete Mat_Bark and recreate it flat, discarding the texture maps authored for it.
+            Material mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+                mat = new Material(shader) { name = matName };
+            else if (mat.shader != shader)
+                mat.shader = shader;
+
+            // An authored base map wins over the flat colour these materials are built with.
+            bool hasBaseMap = mat.HasProperty("_BaseMap") && mat.GetTexture("_BaseMap") != null;
+            if (!hasBaseMap)
+                mat.SetColor("_BaseColor", baseColor);
             mat.SetFloat("_Smoothness", smoothness);
             mat.SetFloat("_Metallic", metallic);
 
@@ -258,9 +267,22 @@ namespace ChristmasTree.Editor
                 mat.SetColor("_EmissionColor", emission.Value);
                 mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
             }
+            else if (mat.HasProperty("_EmissionColor"))
+            {
+                mat.DisableKeyword("_EMISSION");
+                mat.SetColor("_EmissionColor", Color.black);
+                mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+            }
 
-            AssetDatabase.CreateAsset(mat, path);
-            return AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (AssetDatabase.LoadAssetAtPath<Material>(path) == null)
+            {
+                AssetDatabase.CreateAsset(mat, path);
+                return AssetDatabase.LoadAssetAtPath<Material>(path);
+            }
+
+            EditorUtility.SetDirty(mat);
+            AssetDatabase.SaveAssets();
+            return mat;
         }
 
         private static Material CreateFoliageMat(string matName, Color baseColor, float smoothness, Color sssColor)

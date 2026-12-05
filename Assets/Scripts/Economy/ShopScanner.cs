@@ -1,5 +1,4 @@
 using System;
-using System.Collections;
 using ChristmasTree.Networking;
 using FishNet.Connection;
 using FishNet.Object;
@@ -26,6 +25,7 @@ namespace ChristmasTree.Economy
             0f,
             Channel.Reliable);
 
+        public readonly SyncVar<bool> IsScanning = new SyncVar<bool>(false, ScannerSyncSettings);
         public readonly SyncVar<int> ActiveCustomerClientId = new SyncVar<int>(-1, ScannerSyncSettings);
         public readonly SyncVar<string> ActiveCustomerName = new SyncVar<string>(string.Empty, ScannerSyncSettings);
 
@@ -44,9 +44,9 @@ namespace ChristmasTree.Economy
 
         public bool CanInteract => true;
 
-        public string PromptText => HasActiveCustomer
-            ? $"[LMB / E] Release Scanner ({ActiveCustomerName.Value})"
-            : "[LMB / E] Scan Badge to Shop";
+        public string PromptText => IsScanning.Value
+            ? "Click [LMB / E] Stop Scanning"
+            : "Click [LMB / E] Start Scanning";
 
         private void Awake()
         {
@@ -102,39 +102,50 @@ namespace ChristmasTree.Economy
         {
             if (!IsSpawned)
             {
-                if (!HasActiveCustomer)
+                var localBadge = FindAnyObjectByType<PlayerBadgeController>();
+                if (!IsScanning.Value)
                 {
                     var player = FindAnyObjectByType<NetworkElfPlayer>();
                     string name = ResolvePlayerName(player, 0);
+                    IsScanning.Value = true;
                     SetCustomerAuthority(0, name);
+                    if (localBadge != null)
+                        localBadge.StartScanning(ScanTargetWorldPosition, ScanTargetWorldRotation);
+                    if (ChristmasAudio.Instance != null)
+                        ChristmasAudio.Instance.PlayWakeUpChime();
                 }
                 else
                 {
+                    IsScanning.Value = false;
                     ClearCustomerAuthority();
+                    if (localBadge != null)
+                        localBadge.StopScanning();
                 }
                 return;
             }
 
-            RequestToggleCustomerServerRpc();
+            RequestToggleScanServerRpc();
         }
 
         [ServerRpc(RequireOwnership = false)]
-        private void RequestToggleCustomerServerRpc(NetworkConnection sender = null)
+        private void RequestToggleScanServerRpc(NetworkConnection sender = null)
         {
-            if (sender == null || !sender.IsActive)
+            int clientId = sender != null ? sender.ClientId : -1;
+            if (clientId < 0 || sender == null || !sender.IsActive)
                 return;
 
-            if (!HasActiveCustomer)
+            if (!IsScanning.Value)
             {
-                NetworkElfPlayer player = FindPlayerForClient(sender.ClientId);
+                NetworkElfPlayer player = FindPlayerForClient(clientId);
                 if (player == null)
                     return;
 
-                string displayName = ResolvePlayerName(player, sender.ClientId);
-                SetCustomerAuthority(sender.ClientId, displayName);
-                PlayScanTapObserversRpc(sender.ClientId);
+                string displayName = ResolvePlayerName(player, clientId);
+                IsScanning.Value = true;
+                SetCustomerAuthority(clientId, displayName);
+                StartScanObserversRpc(clientId);
             }
-            else
+            else if (clientId == ActiveCustomerClientId.Value || ActiveCustomerClientId.Value == -1)
             {
                 ClearCustomerAuthority();
             }
@@ -167,16 +178,49 @@ namespace ChristmasTree.Economy
 
         private void ClearCustomerAuthority()
         {
-            if (!HasActiveCustomer && string.IsNullOrEmpty(ActiveCustomerName.Value))
-                return;
+            int prevClient = ActiveCustomerClientId.Value;
+            bool wasScanning = IsScanning.Value || HasActiveCustomer;
 
+            IsScanning.Value = false;
             ActiveCustomerName.Value = string.Empty;
             ActiveCustomerClientId.Value = -1;
+
+            if (wasScanning)
+            {
+                if (IsSpawned)
+                    StopScanObserversRpc(prevClient);
+                else
+                {
+                    var localBadge = FindAnyObjectByType<PlayerBadgeController>();
+                    if (localBadge != null)
+                        localBadge.StopScanning();
+                }
+            }
+
             if (!IsSpawned || !IsClientInitialized)
             {
                 UpdateIndicatorVisual(false);
                 OnCustomerChanged?.Invoke(-1, string.Empty);
             }
+        }
+
+        [ObserversRpc]
+        private void StartScanObserversRpc(int clientId)
+        {
+            if (ChristmasAudio.Instance != null)
+                ChristmasAudio.Instance.PlayWakeUpChime();
+
+            PlayerBadgeController badge = FindBadgeForClient(clientId);
+            if (badge != null)
+                badge.StartScanning(ScanTargetWorldPosition, ScanTargetWorldRotation);
+        }
+
+        [ObserversRpc]
+        private void StopScanObserversRpc(int clientId)
+        {
+            PlayerBadgeController badge = FindBadgeForClient(clientId);
+            if (badge != null)
+                badge.StopScanning();
         }
 
         private void HandleCustomerIdChanged(int prev, int next, bool asServer)
@@ -194,29 +238,6 @@ namespace ChristmasTree.Economy
                 return;
 
             OnCustomerChanged?.Invoke(ActiveCustomerClientId.Value, next);
-        }
-
-        [ObserversRpc]
-        private void PlayScanTapObserversRpc(int clientId)
-        {
-            if (ChristmasAudio.Instance != null)
-                ChristmasAudio.Instance.PlayWakeUpChime();
-
-            NetworkElfPlayer player = FindPlayerForClient(clientId);
-            if (player != null && player.TryGetComponent<PlayerBadgeController>(out var badge))
-                StartCoroutine(BriefBadgeFlashRoutine(badge));
-        }
-
-        private static IEnumerator BriefBadgeFlashRoutine(PlayerBadgeController badge)
-        {
-            if (badge == null || badge.IsScanning)
-                yield break;
-
-            badge.RefreshBadgeName();
-            badge.SetBadgeVisible(true);
-            yield return new WaitForSeconds(0.55f);
-            if (badge != null && !badge.IsScanning)
-                badge.SetBadgeVisible(false);
         }
 
         private void UpdateIndicatorVisual(bool active)
@@ -261,6 +282,12 @@ namespace ChristmasTree.Economy
                     return p;
             }
             return null;
+        }
+
+        private static PlayerBadgeController FindBadgeForClient(int clientId)
+        {
+            NetworkElfPlayer player = FindPlayerForClient(clientId);
+            return player != null ? player.GetComponent<PlayerBadgeController>() : null;
         }
 
         private static string ResolvePlayerName(NetworkElfPlayer player, int clientId)

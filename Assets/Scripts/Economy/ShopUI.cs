@@ -14,14 +14,12 @@ namespace ChristmasTree.Economy
         [SerializeField] private UpgradeManager upgradeManager;
         [SerializeField] private ShopCatalogue catalogue;
 
-        [Header("Existing UI Elements")]
+        [Header("Scene UI Elements")]
         [SerializeField] private TMP_Text buyingAsText;
-        [SerializeField] private Transform itemsContainer;
-        [SerializeField] private GameObject itemRowTemplate;
-
-        [Header("Dynamic UI Elements")]
         [SerializeField] private TMP_Text balanceText;
         [SerializeField] private TMP_Text emptyMessageText;
+        [SerializeField] private Transform itemsContainer;
+        [SerializeField] private GameObject itemRowTemplate;
         [SerializeField] private ShopButtonInteractable itemsTabButton;
         [SerializeField] private ShopButtonInteractable upgradesTabButton;
         [SerializeField] private Image itemsTabImage;
@@ -29,7 +27,6 @@ namespace ChristmasTree.Economy
 
         private readonly List<GameObject> _spawnedRows = new List<GameObject>();
         private ShopCategory _activeTab = ShopCategory.Items;
-        private bool _uiBuilt;
 
         private static readonly Color ActiveTabColor = new Color(1f, 1f, 1f, 1f);
         private static readonly Color InactiveTabColor = new Color(0.32f, 0.36f, 0.42f, 0.90f);
@@ -39,7 +36,7 @@ namespace ChristmasTree.Economy
         private void Awake()
         {
             ResolveReferences();
-            EnsureDynamicUI();
+            ConfigureTabButtons();
             if (itemRowTemplate != null)
                 itemRowTemplate.SetActive(false);
         }
@@ -75,10 +72,35 @@ namespace ChristmasTree.Economy
 
             if (buyingAsText == null)
                 buyingAsText = transform.Find("buyingAs")?.GetComponent<TMP_Text>();
+            if (balanceText == null)
+                balanceText = transform.Find("BalanceText")?.GetComponent<TMP_Text>();
+            if (emptyMessageText == null)
+                emptyMessageText = transform.Find("EmptyMessage")?.GetComponent<TMP_Text>();
             if (itemsContainer == null)
                 itemsContainer = transform.Find("Items");
             if (itemRowTemplate == null && itemsContainer != null)
                 itemRowTemplate = itemsContainer.Find("Item")?.gameObject;
+
+            Transform tabsTf = transform.Find("Tabs");
+            if (tabsTf != null)
+            {
+                if (itemsTabButton == null)
+                    itemsTabButton = tabsTf.Find("ItemsTab")?.GetComponent<ShopButtonInteractable>();
+                if (upgradesTabButton == null)
+                    upgradesTabButton = tabsTf.Find("UpgradesTab")?.GetComponent<ShopButtonInteractable>();
+                if (itemsTabImage == null)
+                    itemsTabImage = tabsTf.Find("ItemsTab")?.GetComponent<Image>();
+                if (upgradesTabImage == null)
+                    upgradesTabImage = tabsTf.Find("UpgradesTab")?.GetComponent<Image>();
+            }
+        }
+
+        private void ConfigureTabButtons()
+        {
+            if (itemsTabButton != null)
+                itemsTabButton.Configure("[LMB / E] Items Tab", () => SelectTab(ShopCategory.Items));
+            if (upgradesTabButton != null)
+                upgradesTabButton.Configure("[LMB / E] Upgrades Tab", () => SelectTab(ShopCategory.Upgrades));
         }
 
         private void SubscribeEvents()
@@ -115,156 +137,6 @@ namespace ChristmasTree.Economy
                 upgradeManager.OnUpgradeChanged -= HandleUpgradeChanged;
             if (shopManager != null)
                 shopManager.OnPurchaseResult -= HandlePurchaseResult;
-        }
-
-        private void EnsureDynamicUI()
-        {
-            if (_uiBuilt)
-                return;
-            _uiBuilt = true;
-
-            TMP_FontAsset fontAsset = buyingAsText != null ? buyingAsText.font : null;
-
-            if (balanceText == null)
-            {
-                Transform existingBal = transform.Find("BalanceText");
-                if (existingBal != null)
-                {
-                    balanceText = existingBal.GetComponent<TMP_Text>();
-                }
-                else
-                {
-                    var balGo = new GameObject("BalanceText", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
-                    balGo.transform.SetParent(transform, false);
-                    var rt = balGo.GetComponent<RectTransform>();
-                    rt.anchorMin = new Vector2(0f, 1f);
-                    rt.anchorMax = new Vector2(1f, 1f);
-                    rt.pivot = new Vector2(0.5f, 1f);
-                    rt.anchoredPosition = new Vector2(0f, -132f);
-                    rt.sizeDelta = new Vector2(0f, 44f);
-
-                    var tmp = balGo.GetComponent<TextMeshProUGUI>();
-                    tmp.font = fontAsset;
-                    tmp.fontSize = 34f;
-                    tmp.alignment = TextAlignmentOptions.Center;
-                    tmp.color = new Color(0.55f, 0.98f, 0.68f, 1f);
-                    tmp.richText = true;
-                    tmp.raycastTarget = false;
-                    balanceText = tmp;
-                }
-            }
-
-            Transform tabsTf = transform.Find("Tabs");
-            if (tabsTf == null)
-            {
-                var tabsGo = new GameObject("Tabs", typeof(RectTransform));
-                tabsGo.transform.SetParent(transform, false);
-                var tabsRt = tabsGo.GetComponent<RectTransform>();
-                tabsRt.anchorMin = new Vector2(0.5f, 1f);
-                tabsRt.anchorMax = new Vector2(0.5f, 1f);
-                tabsRt.pivot = new Vector2(0.5f, 1f);
-                tabsRt.anchoredPosition = new Vector2(0f, -182f);
-                tabsRt.sizeDelta = new Vector2(930f, 60f);
-                tabsTf = tabsGo.transform;
-
-                itemsTabButton = CreateTabButton(tabsTf, "ItemsTab", "ITEMS", new Vector2(-235f, 0f), fontAsset, out itemsTabImage);
-                upgradesTabButton = CreateTabButton(tabsTf, "UpgradesTab", "UPGRADES", new Vector2(235f, 0f), fontAsset, out upgradesTabImage);
-            }
-            else
-            {
-                itemsTabButton = tabsTf.Find("ItemsTab")?.GetComponent<ShopButtonInteractable>();
-                upgradesTabButton = tabsTf.Find("UpgradesTab")?.GetComponent<ShopButtonInteractable>();
-                itemsTabImage = tabsTf.Find("ItemsTab")?.GetComponent<Image>();
-                upgradesTabImage = tabsTf.Find("UpgradesTab")?.GetComponent<Image>();
-            }
-
-            if (itemsTabButton != null)
-                itemsTabButton.Configure("[LMB / E] Items Tab", () => SelectTab(ShopCategory.Items));
-            if (upgradesTabButton != null)
-                upgradesTabButton.Configure("[LMB / E] Upgrades Tab", () => SelectTab(ShopCategory.Upgrades));
-
-            if (itemsContainer is RectTransform itemsRt)
-            {
-                itemsRt.anchoredPosition = new Vector2(0f, -256f);
-                var vlg = itemsContainer.GetComponent<VerticalLayoutGroup>();
-                if (vlg != null)
-                {
-                    vlg.spacing = 14f;
-                    vlg.padding = new RectOffset(0, 0, 8, 8);
-                }
-            }
-
-            if (emptyMessageText == null)
-            {
-                Transform existingEmpty = transform.Find("EmptyMessage");
-                if (existingEmpty != null)
-                {
-                    emptyMessageText = existingEmpty.GetComponent<TMP_Text>();
-                }
-                else
-                {
-                    var emptyGo = new GameObject("EmptyMessage", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
-                    emptyGo.transform.SetParent(transform, false);
-                    var rt = emptyGo.GetComponent<RectTransform>();
-                    rt.anchorMin = new Vector2(0.5f, 1f);
-                    rt.anchorMax = new Vector2(0.5f, 1f);
-                    rt.pivot = new Vector2(0.5f, 1f);
-                    rt.anchoredPosition = new Vector2(0f, -340f);
-                    rt.sizeDelta = new Vector2(880f, 120f);
-
-                    var tmp = emptyGo.GetComponent<TextMeshProUGUI>();
-                    tmp.font = fontAsset;
-                    tmp.fontSize = 36f;
-                    tmp.alignment = TextAlignmentOptions.Center;
-                    tmp.color = new Color(0.75f, 0.80f, 0.88f, 1f);
-                    tmp.raycastTarget = false;
-                    emptyMessageText = tmp;
-                }
-            }
-
-            UpdateTabVisuals();
-        }
-
-        private static ShopButtonInteractable CreateTabButton(
-            Transform parent,
-            string goName,
-            string label,
-            Vector2 anchoredPos,
-            TMP_FontAsset fontAsset,
-            out Image bgImage)
-        {
-            var go = new GameObject(goName, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Button), typeof(ShopButtonInteractable));
-            go.transform.SetParent(parent, false);
-            var rt = go.GetComponent<RectTransform>();
-            rt.anchorMin = new Vector2(0.5f, 0.5f);
-            rt.anchorMax = new Vector2(0.5f, 0.5f);
-            rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.anchoredPosition = anchoredPos;
-            rt.sizeDelta = new Vector2(445f, 54f);
-
-            bgImage = go.GetComponent<Image>();
-            bgImage.color = InactiveTabColor;
-
-            var textGo = new GameObject("Label", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
-            textGo.transform.SetParent(go.transform, false);
-            var trt = textGo.GetComponent<RectTransform>();
-            trt.anchorMin = Vector2.zero;
-            trt.anchorMax = Vector2.one;
-            trt.offsetMin = Vector2.zero;
-            trt.offsetMax = Vector2.zero;
-
-            var tmp = textGo.GetComponent<TextMeshProUGUI>();
-            tmp.font = fontAsset;
-            tmp.text = label;
-            tmp.fontSize = 34f;
-            tmp.fontStyle = FontStyles.Bold;
-            tmp.alignment = TextAlignmentOptions.Center;
-            tmp.color = InactiveTabTextColor;
-            tmp.raycastTarget = false;
-
-            var interactable = go.GetComponent<ShopButtonInteractable>();
-            interactable.SyncColliderSize();
-            return interactable;
         }
 
         public void SelectTab(ShopCategory tab)

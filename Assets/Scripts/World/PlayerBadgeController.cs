@@ -103,13 +103,21 @@ namespace ChristmasTree
 
         public void StartScanning(ScannerInteractable scanner, float reachDuration = 0.28f)
         {
-            if (scanner == null || badgeRoot == null)
+            if (scanner == null)
+                return;
+
+            StartScanning(scanner.ScanTargetWorldPosition, scanner.ScanTargetWorldRotation, reachDuration);
+        }
+
+        public void StartScanning(Vector3 targetPos, Quaternion targetRot, float reachDuration = 0.28f)
+        {
+            if (badgeRoot == null)
                 return;
 
             _stopRequested = false;
             if (_scanRoutine != null)
                 StopCoroutine(_scanRoutine);
-            _scanRoutine = StartCoroutine(ToggleScanRoutine(scanner, reachDuration));
+            _scanRoutine = StartCoroutine(ToggleScanRoutine(targetPos, targetRot, reachDuration));
         }
 
         public void StopScanning()
@@ -122,7 +130,7 @@ namespace ChristmasTree
             StartScanning(scanner, Mathf.Min(0.28f, duration * 0.3f));
         }
 
-        private IEnumerator ToggleScanRoutine(ScannerInteractable scanner, float reachTime)
+        private IEnumerator ToggleScanRoutine(Vector3 targetPos, Quaternion targetRot, float reachTime)
         {
             IsScanning = true;
             RefreshBadgeName();
@@ -148,9 +156,6 @@ namespace ChristmasTree
             badgeTf.SetParent(null, true);
             badgeTf.position = startWorldPos;
             badgeTf.rotation = startWorldRot;
-
-            Vector3 targetPos = scanner.ScanTargetWorldPosition;
-            Quaternion targetRot = scanner.ScanTargetWorldRotation;
 
             reachTime = Mathf.Max(0.12f, reachTime);
 

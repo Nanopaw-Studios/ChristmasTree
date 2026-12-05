@@ -173,7 +173,7 @@ MonoBehaviour:
   _initializeOrder: 0
   _preventDespawnOnDisconnect: 0
   _defaultDespawnType: 0
-  _initializedTimestamp: -8584052323083670583
+  _initializedTimestamp: -8584052280671249416
 --- !u!114 &1925507928659860753
 MonoBehaviour:
   m_ObjectHideFlags: 0

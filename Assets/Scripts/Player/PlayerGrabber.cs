@@ -47,6 +47,8 @@ namespace ChristmasTree
         private bool _isInitialGrabHold;
         private bool _suppressNextPrimaryUp;
         private TreeGrowPlot[] _cachedGrowPlots;
+        private BranchSled _towedSled;
+        private float _towStartedAt;
         private Outline _hoveredOutline;
         private bool _hasOverrideIk;
         private Vector3 _overrideIkTarget;
@@ -67,6 +69,7 @@ namespace ChristmasTree
 
         private void OnDisable()
         {
+            ReleaseTowedSled();
             SetHoveredOutline(null);
         }
 
@@ -96,6 +99,7 @@ namespace ChristmasTree
             _sleepLocked = locked;
             if (locked)
             {
+                ReleaseTowedSled();
                 DropHeldIfAny();
                 _activeLever = null;
                 if (_activeHoldTarget != null)
@@ -189,6 +193,7 @@ namespace ChristmasTree
 
         public void DropHeldIfAny()
         {
+            BranchCuttingMinigame.AbortIfActive();
             if (_heldItem == null)
                 return;
             GrabbableItem item = _heldItem;
@@ -216,8 +221,9 @@ namespace ChristmasTree
                 return;
             }
 
-            if (playerController != null && !playerController.ControlsEnabled)
+            if (playerController != null && (!playerController.ControlsEnabled || BranchCuttingMinigame.IsAnyActive))
             {
+                ReleaseTowedSled();
                 if (_activeHoldTarget != null)
                 {
                     _activeHoldTarget.OnHoldCancelled();
@@ -243,6 +249,23 @@ namespace ChristmasTree
             bool primaryUp = (mouse != null && mouse.leftButton.wasReleasedThisFrame)
                           || (kb != null && kb.eKey.wasReleasedThisFrame);
             bool throwDown = mouse != null && mouse.rightButton.wasPressedThisFrame;
+
+            if (_towedSled != null)
+            {
+                SetHoveredOutline(null);
+                if (!_towedSled.gameObject.activeInHierarchy || (!_towedSled.IsTowedByLocal && Time.time - _towStartedAt > 0.35f))
+                {
+                    ReleaseTowedSled();
+                }
+                else
+                {
+                    CurrentPrompt = "Pulling Branch Sled — [LMB / E / RMB] Release";
+                    HasInteractTarget = true;
+                    if ((primaryDown || throwDown) && Time.time - _towStartedAt > 0.22f)
+                        ReleaseTowedSled();
+                    return;
+                }
+            }
 
             if (_heldItem != null)
             {
@@ -271,7 +294,7 @@ namespace ChristmasTree
                     }
                     else if (primaryDown && Time.time - _grabbedAtTime > 0.12f)
                     {
-                        if (heldTool.TryUseOn(_targetedToolTarget))
+                        if (heldTool.TryUseOn(_targetedToolTarget, playerController, this))
                         {
                             _suppressNextPrimaryUp = true;
                             _isInitialGrabHold = false;
@@ -413,7 +436,12 @@ namespace ChristmasTree
                 CurrentPrompt = clickInteractable.PromptText;
                 HasInteractTarget = true;
                 if (primaryDown)
-                    clickInteractable.OnInteract();
+                {
+                    if (clickInteractable is BranchSled sled)
+                        sled.RequestStartTow(this);
+                    else
+                        clickInteractable.OnInteract();
+                }
                 return;
             }
 
@@ -511,6 +539,28 @@ namespace ChristmasTree
                 || col.GetComponentInParent<IClickInteractable>() != null
                 || col.GetComponentInParent<SupplyCrate>() != null
                 || col.GetComponentInParent<GrabbableItem>() != null;
+        }
+
+        public void AssignTowedSled(BranchSled sled)
+        {
+            if (sled == null)
+                return;
+            DropHeldIfAny();
+            _towedSled = sled;
+            _towStartedAt = Time.time;
+            if (ChristmasAudio.Instance != null)
+                ChristmasAudio.Instance.PlayPickup();
+        }
+
+        private void ReleaseTowedSled()
+        {
+            if (_towedSled == null)
+                return;
+            BranchSled sled = _towedSled;
+            _towedSled = null;
+            sled.RequestReleaseTow(this);
+            if (ChristmasAudio.Instance != null)
+                ChristmasAudio.Instance.PlayDrop();
         }
 
         public void CompleteNetworkedPickup(GrabbableItem item)
@@ -682,7 +732,7 @@ namespace ChristmasTree
                 return false;
             }
 
-            if (tool.ToolType == NurseryToolType.Axe)
+            if (NurseryDefaults.IsCuttingTool(tool.ToolType))
             {
                 HarvestableBranch branch = col.GetComponentInParent<HarvestableBranch>();
                 if (branch != null && branch.CanChop)
@@ -788,6 +838,7 @@ namespace ChristmasTree
                 if (_ghostPreviewObj != null)
                 {
                     _ghostPreviewObj.SetActive(true);
+                    _ghostPreviewObj.transform.localScale = Vector3.one;
                     _ghostPreviewObj.transform.SetPositionAndRotation(
                         _targetedSocket.AttachPoint.position,
                         _targetedSocket.AttachPoint.rotation);
@@ -801,6 +852,7 @@ namespace ChristmasTree
                 if (_ghostPreviewObj != null)
                 {
                     _ghostPreviewObj.SetActive(true);
+                    _ghostPreviewObj.transform.localScale = Vector3.one;
                     _ghostPreviewObj.transform.SetPositionAndRotation(_freeAttachPos, _freeAttachRot);
                 }
             }
@@ -936,6 +988,7 @@ namespace ChristmasTree
 
         private void ThrowHeldItem()
         {
+            BranchCuttingMinigame.AbortIfActive();
             if (_heldItem == null)
                 return;
 

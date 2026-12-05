@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using ChristmasTree.Nursery;
 using FishNet;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -245,7 +246,7 @@ namespace ChristmasTree
                     return;
                 }
 
-                if (!_introActive && kb.escapeKey.wasPressedThisFrame && (treeState == null || !treeState.IsFinaleActive))
+                if (!_introActive && kb.escapeKey.wasPressedThisFrame && !BranchCuttingMinigame.BlocksPauseEsc && (treeState == null || !treeState.IsFinaleActive))
                     SetPaused(!_paused);
 
                 if (kb.f12Key.wasPressedThisFrame)
@@ -269,7 +270,7 @@ namespace ChristmasTree
             if (playerGrabber == null)
                 return;
 
-            bool showPrompt = !_introActive && !_paused && !string.IsNullOrEmpty(playerGrabber.CurrentPrompt);
+            bool showPrompt = !_introActive && !_paused && !BranchCuttingMinigame.IsAnyActive && !string.IsNullOrEmpty(playerGrabber.CurrentPrompt);
             if (promptBox != null)
                 promptBox.SetActive(showPrompt);
             if (promptText != null && showPrompt)

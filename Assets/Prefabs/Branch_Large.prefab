@@ -1017,7 +1017,7 @@ MonoBehaviour:
   holdOffset: {x: 0.32, y: -0.24, z: 1.05}
   holdEulerOffset: {x: 0, y: -15, z: 0}
   throwForce: 9.5
-  heldScaleMultiplier: 1
+  heldScaleMultiplier: 0.13
   enablePendulumSway: 0
   wobbleDegrees: 10
   visualRoot: {fileID: 2120069010461316117}
@@ -1059,7 +1059,7 @@ MonoBehaviour:
   _spectatorInterpolation: 2
   _enableTeleport: 0
   _teleportThreshold: 1
-  <PrefabId>k__BackingField: 14
+  <PrefabId>k__BackingField: 22
   <SpawnableCollectionId>k__BackingField: 0
   <AssetPathHash>k__BackingField: 13131197958600567795
   SceneId: 0
@@ -1087,7 +1087,7 @@ MonoBehaviour:
   _initializeOrder: 0
   _preventDespawnOnDisconnect: 0
   _defaultDespawnType: 0
-  _initializedTimestamp: -8584052323083670583
+  _initializedTimestamp: -8584052280671249416
 --- !u!114 &8914933373203003180
 MonoBehaviour:
   m_ObjectHideFlags: 0

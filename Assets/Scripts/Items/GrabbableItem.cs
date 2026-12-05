@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 
 namespace ChristmasTree
@@ -34,6 +35,9 @@ namespace ChristmasTree
         private Collider[] _ignoredPlayerColliders;
         private float _baseLinearDamping;
         private float _baseAngularDamping;
+        private float _baseMass = 1f;
+        private Coroutine _scaleRoutine;
+        private static PhysicsMaterial _branchGlidePhysMat;
 
         private float _wobbleTimer;
         private float _swayKick;
@@ -50,13 +54,32 @@ namespace ChristmasTree
         public Transform VisualRoot => visualRoot != null ? visualRoot : transform;
         public ItemState State { get; private set; } = ItemState.Loose;
         public AttachSocket CurrentSocket => _currentSocket;
-        public float BoundingRadius => Mathf.Max(0.25f, _localBounds.extents.magnitude);
-        public float BottomExtent => Mathf.Max(0.15f, -_localBounds.min.y);
+        private float ActiveScaleScalar => Mathf.Max(0.05f, transform.localScale.x);
+        public float BoundingRadius => Mathf.Max(0.25f, _localBounds.extents.magnitude * ActiveScaleScalar);
+        public float BottomExtent => Mathf.Max(0.12f, -_localBounds.min.y * ActiveScaleScalar);
+
+        public float PortableScaleFactor
+        {
+            get
+            {
+                if (category != ItemCategory.Branch)
+                    return 1f;
+                if (heldScaleMultiplier > 0.01f && heldScaleMultiplier < 0.99f)
+                    return heldScaleMultiplier;
+                return socketType switch
+                {
+                    SocketType.BranchSmall => 0.20f,
+                    SocketType.BranchMedium => 0.16f,
+                    SocketType.BranchLarge => 0.13f,
+                    _ => 0.15f
+                };
+            }
+        }
 
         public Vector3 GetSmartHoldOffset(float userDistanceAdjust)
         {
             if (category == ItemCategory.Branch)
-                return new Vector3(0.65f, -0.45f, Mathf.Max(0.8f, 1.35f + userDistanceAdjust));
+                return new Vector3(0.52f, -0.30f, Mathf.Max(0.45f, 0.88f + userDistanceAdjust));
 
             float clearZ = Mathf.Clamp(Mathf.Max(_localBounds.extents.z, BoundingRadius * 0.72f) + 1.15f, 1.35f, 5.2f) + userDistanceAdjust;
             float clearY = -Mathf.Clamp(_localBounds.extents.y * 0.45f, 0.22f, 1.15f);
@@ -66,14 +89,14 @@ namespace ChristmasTree
         public Vector3 GetSmartHoldEuler()
         {
             if (category == ItemCategory.Branch)
-                return new Vector3(-12f, 6f, 0f);
+                return new Vector3(-16f, 34f, -10f);
             return holdEulerOffset;
         }
 
         public Vector3 GetGripWorldPosition(Vector3 handOriginWorld)
         {
             if (category == ItemCategory.Branch)
-                return transform.TransformPoint(new Vector3(0f, 0f, 0.65f));
+                return transform.TransformPoint(new Vector3(0f, 0f, Mathf.Max(0.5f, _localBounds.max.z * 0.25f)));
 
             if (colliders != null)
             {
@@ -132,6 +155,7 @@ namespace ChristmasTree
             {
                 _baseLinearDamping = rb.linearDamping;
                 _baseAngularDamping = rb.angularDamping;
+                _baseMass = rb.mass;
             }
             if (colliders == null || colliders.Length == 0)
                 colliders = GetComponentsInChildren<Collider>(true);
@@ -147,6 +171,12 @@ namespace ChristmasTree
             _presentSettler = GetComponent<PresentSettler>();
             _swayPhase = Random.Range(0f, Mathf.PI * 2f);
             ComputeLocalBounds();
+            if (category == ItemCategory.Branch)
+            {
+                ApplyBranchGlidePhysicsMaterial();
+                ApplyPortableBranchScale(false);
+                ApplyBranchPhysicsBody(false);
+            }
             SetChildSocketsAvailable(false);
         }
 
@@ -200,6 +230,12 @@ namespace ChristmasTree
         {
             if (_tracker != null)
                 _tracker.OnTreeBumped -= HandleTreeBumped;
+            if (_scaleRoutine != null)
+            {
+                StopCoroutine(_scaleRoutine);
+                _scaleRoutine = null;
+                transform.localScale = State == ItemState.Attached ? Vector3.one : Vector3.one * PortableScaleFactor;
+            }
         }
 
         private void HandleTreeBumped(float intensity)
@@ -235,9 +271,10 @@ namespace ChristmasTree
             SetGlowState(false);
             RestoreCollidersTrigger();
 
+            bool wasAttached = State == ItemState.Attached;
             State = ItemState.Held;
             transform.SetParent(null, true);
-            transform.localScale = Vector3.one;
+            ApplyPortableBranchScale(wasAttached);
 
             SetIgnorePlayerCollisions(playerColliders, true);
 
@@ -246,6 +283,7 @@ namespace ChristmasTree
             rb.linearDamping = 6f;
             rb.angularDamping = 6f;
             rb.interpolation = RigidbodyInterpolation.Interpolate;
+            ApplyBranchPhysicsBody(false);
             rb.WakeUp();
 
             if (visualRoot != null)
@@ -276,24 +314,52 @@ namespace ChristmasTree
             if (socket == null)
                 return;
 
-            SetIgnorePlayerCollisions(_ignoredPlayerColliders, false);
-
+            Vector3 preScale = transform.localScale;
             State = ItemState.Attached;
             _currentSocket = socket;
 
             transform.SetParent(socket.AttachPoint, false);
             transform.localPosition = Vector3.zero;
             transform.localRotation = Quaternion.identity;
-            transform.localScale = Vector3.one;
 
+            socket.Attach(this);
+            CompleteAttachment(preScale);
+        }
+
+        public void AttachFreeToSurface(Transform surfaceParent, Vector3 worldPos, Quaternion worldRot)
+        {
+            Vector3 preScale = transform.localScale;
+            State = ItemState.Attached;
+            _currentSocket = null;
+
+            transform.SetParent(surfaceParent, true);
+            transform.position = worldPos;
+            transform.rotation = worldRot;
+
+            if (_tracker == null)
+                _tracker = FindAnyObjectByType<TreeStateTracker>();
+            if (_tracker != null)
+                _tracker.RegisterFreeAttachment(this);
+
+            CompleteAttachment(preScale);
+        }
+
+        private void CompleteAttachment(Vector3 preScale)
+        {
+            SetIgnorePlayerCollisions(_ignoredPlayerColliders, false);
+            rb.collisionDetectionMode = CollisionDetectionMode.Discrete;
             rb.isKinematic = true;
             rb.useGravity = true;
+            rb.mass = _baseMass;
             rb.linearDamping = _baseLinearDamping;
             rb.angularDamping = _baseAngularDamping;
             SetCollidersTrigger(true);
-
-            socket.Attach(this);
             SetChildSocketsAvailable(true);
+
+            if (preScale.x < 0.95f)
+                StartScaleTransition(preScale, Vector3.one, 0.36f, true);
+            else
+                transform.localScale = Vector3.one;
 
             _wobbleTimer = 0.65f;
             _swayKick = 0.85f;
@@ -305,48 +371,15 @@ namespace ChristmasTree
                 SetGlowState(true);
         }
 
-        public void AttachFreeToSurface(Transform surfaceParent, Vector3 worldPos, Quaternion worldRot)
-        {
-            SetIgnorePlayerCollisions(_ignoredPlayerColliders, false);
-
-            State = ItemState.Attached;
-            _currentSocket = null;
-
-            transform.SetParent(surfaceParent, true);
-            transform.position = worldPos;
-            transform.rotation = worldRot;
-            transform.localScale = Vector3.one;
-
-            rb.isKinematic = true;
-            rb.useGravity = true;
-            rb.linearDamping = _baseLinearDamping;
-            rb.angularDamping = _baseAngularDamping;
-            SetCollidersTrigger(true);
-
-            SetChildSocketsAvailable(true);
-
-            _wobbleTimer = 0.65f;
-            _swayKick = 0.85f;
-
-            if (_tracker == null)
-                _tracker = FindAnyObjectByType<TreeStateTracker>();
-
-            if (_tracker != null)
-            {
-                _tracker.RegisterFreeAttachment(this);
-                if (_tracker.IsFinaleActive || _tracker.HasFinaleCompleted)
-                    SetGlowState(true);
-            }
-        }
-
         public void ReleaseLoose(Vector3 velocity, Vector3 angularVelocity)
         {
+            bool wasAttached = State == ItemState.Attached;
             if (_currentSocket != null)
             {
                 _currentSocket.Detach();
                 _currentSocket = null;
             }
-            else if (State == ItemState.Attached)
+            else if (wasAttached)
             {
                 if (_tracker == null)
                     _tracker = FindAnyObjectByType<TreeStateTracker>();
@@ -356,7 +389,7 @@ namespace ChristmasTree
 
             State = ItemState.Loose;
             transform.SetParent(null, true);
-            transform.localScale = Vector3.one;
+            ApplyPortableBranchScale(wasAttached);
 
             if (_presentSettler != null)
                 _presentSettler.ResetSettle();
@@ -368,12 +401,105 @@ namespace ChristmasTree
             rb.useGravity = true;
             rb.linearDamping = _baseLinearDamping;
             rb.angularDamping = _baseAngularDamping;
+            ApplyBranchPhysicsBody(false);
             rb.WakeUp();
             rb.linearVelocity = velocity;
             rb.angularVelocity = angularVelocity;
 
             if (visualRoot != null)
                 visualRoot.localRotation = _visualBaseLocalRot;
+        }
+
+        private void ApplyBranchGlidePhysicsMaterial()
+        {
+            if (colliders == null)
+                return;
+
+            if (_branchGlidePhysMat == null)
+            {
+                _branchGlidePhysMat = new PhysicsMaterial("BranchGlidePhysMat")
+                {
+                    dynamicFriction = 0.14f,
+                    staticFriction = 0.14f,
+                    bounciness = 0.08f,
+                    frictionCombine = PhysicsMaterialCombine.Average,
+                    bounceCombine = PhysicsMaterialCombine.Minimum
+                };
+            }
+
+            for (int i = 0; i < colliders.Length; i++)
+            {
+                if (colliders[i] != null)
+                    colliders[i].sharedMaterial = _branchGlidePhysMat;
+            }
+        }
+
+        private void ApplyBranchPhysicsBody(bool attached)
+        {
+            if (rb == null || category != ItemCategory.Branch)
+                return;
+
+            if (attached)
+            {
+                rb.mass = _baseMass;
+                rb.collisionDetectionMode = CollisionDetectionMode.Discrete;
+            }
+            else
+            {
+                rb.mass = Mathf.Clamp(_baseMass * 0.36f, 0.95f, 1.55f);
+                if (!rb.isKinematic)
+                    rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            }
+        }
+
+        private void ApplyPortableBranchScale(bool animate)
+        {
+            Vector3 target = Vector3.one * PortableScaleFactor;
+            if (animate && category == ItemCategory.Branch && transform.localScale.x > PortableScaleFactor * 1.25f)
+                StartScaleTransition(transform.localScale, target, 0.18f, false);
+            else
+            {
+                StopActiveScaleRoutine();
+                transform.localScale = target;
+            }
+        }
+
+        private void StopActiveScaleRoutine()
+        {
+            if (_scaleRoutine != null)
+            {
+                StopCoroutine(_scaleRoutine);
+                _scaleRoutine = null;
+            }
+        }
+
+        private void StartScaleTransition(Vector3 fromScale, Vector3 toScale, float duration, bool overshoot)
+        {
+            StopActiveScaleRoutine();
+            if (!gameObject.activeInHierarchy)
+            {
+                transform.localScale = toScale;
+                return;
+            }
+            _scaleRoutine = StartCoroutine(PlayScaleRoutine(fromScale, toScale, duration, overshoot));
+        }
+
+        private IEnumerator PlayScaleRoutine(Vector3 fromScale, Vector3 toScale, float duration, bool overshoot)
+        {
+            float elapsed = 0f;
+            float dur = Mathf.Max(0.05f, duration);
+            while (elapsed < dur)
+            {
+                elapsed += Time.deltaTime;
+                float t = Mathf.Clamp01(elapsed / dur);
+                float eased = 1f - Mathf.Pow(1f - t, 3f);
+                if (overshoot)
+                    eased += Mathf.Sin(t * Mathf.PI) * 0.085f * (1f - t);
+                transform.localScale = Vector3.LerpUnclamped(fromScale, toScale, eased);
+                yield return null;
+            }
+            transform.localScale = toScale;
+            _scaleRoutine = null;
         }
 
         public void ForcePopLoose()

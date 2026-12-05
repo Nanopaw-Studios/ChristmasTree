@@ -23,7 +23,7 @@ namespace ChristmasTree.Nursery
         public bool CanInteract => CanChop;
 
         public string PromptText => CanChop
-            ? $"Grown {SizeLabel} Branch — Grab Axe to Chop"
+            ? $"Grown {SizeLabel} Branch — Grab a Cutting Tool to Cut"
             : string.Empty;
 
         public void Configure(TreeGrowPlot plot, int index, Transform cut, Collider col, Renderer[] renderers)
@@ -80,7 +80,7 @@ namespace ChristmasTree.Nursery
                 ChristmasAudio.Instance.PlaySwitchLocked();
             var hud = FindAnyObjectByType<PrototypeHUD>();
             if (hud != null)
-                hud.ShowToast("Grab an Axe from the Nursery Workbench to chop branches!", 2.4f);
+                hud.ShowToast("Grab a Cutting Tool from the Nursery Workbench to cut branches!", 2.4f);
         }
     }
 }

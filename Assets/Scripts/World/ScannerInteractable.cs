@@ -31,8 +31,9 @@ namespace ChristmasTree
             Channel.Reliable);
 
         public readonly SyncVar<bool> IsActivated = new SyncVar<bool>(ScanSyncSettings);
+        public readonly SyncVar<bool> IsScanning = new SyncVar<bool>(ScanSyncSettings);
 
-        private bool _isScanning;
+        private int _scanningClientId = -1;
         private MaterialPropertyBlock _mpb;
         private static readonly int ColorId = Shader.PropertyToID("_Color");
         private static readonly int ForegroundColorId = Shader.PropertyToID("_Foreground_Color");
@@ -40,17 +41,17 @@ namespace ChristmasTree
         public Vector3 ScanTargetWorldPosition => scanPoint != null ? scanPoint.position : transform.position + transform.forward * 0.15f;
         public Quaternion ScanTargetWorldRotation => scanPoint != null ? scanPoint.rotation : transform.rotation;
 
-        public bool CanInteract => !_isScanning && (!singleUse || !IsActivated.Value);
+        public bool CanInteract => IsScanning.Value || !singleUse || !IsActivated.Value;
 
         public string PromptText
         {
             get
             {
-                if (_isScanning)
-                    return "Scanning Badge...";
+                if (IsScanning.Value)
+                    return "Click [LMB / E] Stop Scanning";
                 if (IsActivated.Value && singleUse)
                     return "Access Granted";
-                return "Click [LMB / E] Scan Badge";
+                return "Click [LMB / E] Start Scanning";
             }
         }
 
@@ -72,6 +73,32 @@ namespace ChristmasTree
             IsActivated.OnChange -= HandleActivatedChanged;
         }
 
+        public override void OnStartServer()
+        {
+            base.OnStartServer();
+            if (ServerManager != null)
+                ServerManager.OnRemoteConnectionState += HandleRemoteConnectionState;
+        }
+
+        public override void OnStopServer()
+        {
+            base.OnStopServer();
+            if (ServerManager != null)
+                ServerManager.OnRemoteConnectionState -= HandleRemoteConnectionState;
+            IsScanning.Value = false;
+            _scanningClientId = -1;
+        }
+
+        private void HandleRemoteConnectionState(NetworkConnection conn, RemoteConnectionStateArgs args)
+        {
+            if (args.ConnectionState == RemoteConnectionState.Stopped && IsScanning.Value && conn != null && conn.ClientId == _scanningClientId)
+            {
+                IsScanning.Value = false;
+                _scanningClientId = -1;
+                StopScanObserversRpc(conn.ClientId);
+            }
+        }
+
         public override void OnStartClient()
         {
             base.OnStartClient();
@@ -86,52 +113,71 @@ namespace ChristmasTree
             if (!IsSpawned)
             {
                 var localBadge = FindAnyObjectByType<PlayerBadgeController>();
-                StartCoroutine(ServerScanRoutine(localBadge, "Elf"));
+                if (!IsScanning.Value)
+                {
+                    IsScanning.Value = true;
+                    if (localBadge != null)
+                        localBadge.StartScanning(this);
+
+                    bool nextState = singleUse ? true : !IsActivated.Value;
+                    IsActivated.Value = nextState;
+                    if (targetDoor != null)
+                        targetDoor.ServerSetOpen(nextState);
+                    HandleActivatedChanged(false, nextState, true);
+                }
+                else
+                {
+                    IsScanning.Value = false;
+                    if (localBadge != null)
+                        localBadge.StopScanning();
+                }
                 return;
             }
 
-            RequestScanServerRpc();
+            RequestToggleScanServerRpc();
         }
 
         [ServerRpc(RequireOwnership = false)]
-        private void RequestScanServerRpc(NetworkConnection sender = null)
+        private void RequestToggleScanServerRpc(NetworkConnection sender = null)
         {
-            if (!CanInteract)
-                return;
-
             int clientId = sender != null ? sender.ClientId : -1;
-            PlayerBadgeController badge = FindBadgeForClient(clientId);
-            string scannerName = badge != null ? badge.CurrentBadgeName : $"Elf {clientId}";
+            if (!IsScanning.Value)
+            {
+                if (!CanInteract)
+                    return;
 
-            PlayScanObserversRpc(clientId);
-            StartCoroutine(ServerScanRoutine(badge, scannerName));
+                IsScanning.Value = true;
+                _scanningClientId = clientId;
+                StartScanObserversRpc(clientId);
+
+                bool nextState = singleUse ? true : !IsActivated.Value;
+                IsActivated.Value = nextState;
+                if (targetDoor != null)
+                    targetDoor.ServerSetOpen(nextState);
+            }
+            else if (clientId == _scanningClientId || _scanningClientId == -1)
+            {
+                int prevClient = _scanningClientId;
+                IsScanning.Value = false;
+                _scanningClientId = -1;
+                StopScanObserversRpc(prevClient);
+            }
         }
 
         [ObserversRpc]
-        private void PlayScanObserversRpc(int clientId)
+        private void StartScanObserversRpc(int clientId)
         {
             PlayerBadgeController badge = FindBadgeForClient(clientId);
             if (badge != null)
-                badge.PlayScanSequence(this, scanDuration);
+                badge.StartScanning(this);
         }
 
-        private IEnumerator ServerScanRoutine(PlayerBadgeController localFallbackBadge, string scannerName)
+        [ObserversRpc]
+        private void StopScanObserversRpc(int clientId)
         {
-            _isScanning = true;
-            if (!IsSpawned && localFallbackBadge != null)
-                localFallbackBadge.PlayScanSequence(this, scanDuration);
-
-            yield return new WaitForSeconds(scanDuration);
-
-            _isScanning = false;
-            bool nextState = singleUse ? true : !IsActivated.Value;
-            IsActivated.Value = nextState;
-
-            if (targetDoor != null)
-                targetDoor.ServerSetOpen(nextState);
-
-            if (!IsSpawned)
-                HandleActivatedChanged(false, nextState, true);
+            PlayerBadgeController badge = FindBadgeForClient(clientId);
+            if (badge != null)
+                badge.StopScanning();
         }
 
         private void HandleActivatedChanged(bool prev, bool next, bool asServer)

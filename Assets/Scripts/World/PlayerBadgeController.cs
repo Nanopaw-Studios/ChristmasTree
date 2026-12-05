@@ -16,6 +16,7 @@ namespace ChristmasTree
 
         private Renderer[] _badgeRenderers;
         private Coroutine _scanRoutine;
+        private bool _stopRequested;
 
         public bool IsScanning { get; private set; }
         public string CurrentBadgeName => nameText != null ? nameText.text : string.Empty;
@@ -58,6 +59,9 @@ namespace ChristmasTree
         {
             if (networkPlayer != null)
                 networkPlayer.PlayerName.OnChange -= HandlePlayerNameChanged;
+            var ctrl = GetComponent<ElfPlayerController>();
+            if (ctrl != null && !ctrl.IsRemoteProxy)
+                ctrl.SetScanMovementLock(false);
         }
 
         private void HandlePlayerNameChanged(string prev, string next, bool asServer)
@@ -97,17 +101,28 @@ namespace ChristmasTree
                 canvas.enabled = visible;
         }
 
-        public void PlayScanSequence(ScannerInteractable scanner, float duration = 1.1f)
+        public void StartScanning(ScannerInteractable scanner, float reachDuration = 0.28f)
         {
             if (scanner == null || badgeRoot == null)
                 return;
 
+            _stopRequested = false;
             if (_scanRoutine != null)
                 StopCoroutine(_scanRoutine);
-            _scanRoutine = StartCoroutine(ScanRoutine(scanner, duration));
+            _scanRoutine = StartCoroutine(ToggleScanRoutine(scanner, reachDuration));
         }
 
-        private IEnumerator ScanRoutine(ScannerInteractable scanner, float duration)
+        public void StopScanning()
+        {
+            _stopRequested = true;
+        }
+
+        public void PlayScanSequence(ScannerInteractable scanner, float duration = 1.1f)
+        {
+            StartScanning(scanner, Mathf.Min(0.28f, duration * 0.3f));
+        }
+
+        private IEnumerator ToggleScanRoutine(ScannerInteractable scanner, float reachTime)
         {
             IsScanning = true;
             RefreshBadgeName();
@@ -119,11 +134,15 @@ namespace ChristmasTree
             Quaternion startWorldRot = originalParent.rotation;
 
             var ctrl = GetComponent<ElfPlayerController>();
-            if (ctrl != null && !ctrl.IsRemoteProxy && !ctrl.IsThirdPerson && ctrl.PlayerCamera != null && ctrl.PlayerCamera.enabled)
+            if (ctrl != null && !ctrl.IsRemoteProxy)
             {
-                Transform camTf = ctrl.PlayerCamera.transform;
-                startWorldPos = camTf.position + camTf.forward * 0.45f - camTf.up * 0.22f + camTf.right * 0.15f;
-                startWorldRot = Quaternion.LookRotation(camTf.forward, Vector3.up);
+                ctrl.SetScanMovementLock(true, 180f);
+                if (!ctrl.IsThirdPerson && ctrl.PlayerCamera != null && ctrl.PlayerCamera.enabled)
+                {
+                    Transform camTf = ctrl.PlayerCamera.transform;
+                    startWorldPos = camTf.position + camTf.forward * 0.45f - camTf.up * 0.22f + camTf.right * 0.15f;
+                    startWorldRot = Quaternion.LookRotation(camTf.forward, Vector3.up);
+                }
             }
 
             badgeTf.SetParent(null, true);
@@ -133,11 +152,10 @@ namespace ChristmasTree
             Vector3 targetPos = scanner.ScanTargetWorldPosition;
             Quaternion targetRot = scanner.ScanTargetWorldRotation;
 
-            float reachTime = Mathf.Min(0.28f, duration * 0.3f);
-            float holdTime = Mathf.Max(0.2f, duration - reachTime * 2f);
+            reachTime = Mathf.Max(0.12f, reachTime);
 
             float t = 0f;
-            while (t < reachTime)
+            while (t < reachTime && !_stopRequested)
             {
                 t += Time.deltaTime;
                 float u = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / reachTime));
@@ -148,13 +166,17 @@ namespace ChristmasTree
                 yield return null;
             }
 
-            badgeTf.position = targetPos;
-            badgeTf.rotation = targetRot;
-            if (playerGrabber != null)
-                playerGrabber.SetOverrideIk(targetPos, 1f);
+            while (!_stopRequested)
+            {
+                badgeTf.position = targetPos;
+                badgeTf.rotation = targetRot;
+                if (playerGrabber != null)
+                    playerGrabber.SetOverrideIk(targetPos, 1f);
+                yield return null;
+            }
 
-            yield return new WaitForSeconds(holdTime);
-
+            Vector3 fromPos = badgeTf.position;
+            Quaternion fromRot = badgeTf.rotation;
             t = 0f;
             while (t < reachTime)
             {
@@ -162,8 +184,8 @@ namespace ChristmasTree
                 float u = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / reachTime));
                 Vector3 retPos = originalParent.position;
                 Quaternion retRot = originalParent.rotation;
-                badgeTf.position = Vector3.Lerp(targetPos, retPos, u);
-                badgeTf.rotation = Quaternion.Slerp(targetRot, retRot, u);
+                badgeTf.position = Vector3.Lerp(fromPos, retPos, u);
+                badgeTf.rotation = Quaternion.Slerp(fromRot, retRot, u);
                 if (playerGrabber != null)
                     playerGrabber.SetOverrideIk(badgeTf.position, 1f - u);
                 yield return null;
@@ -171,6 +193,9 @@ namespace ChristmasTree
 
             if (playerGrabber != null)
                 playerGrabber.ClearOverrideIk();
+
+            if (ctrl != null && !ctrl.IsRemoteProxy)
+                ctrl.SetScanMovementLock(false);
 
             badgeTf.SetParent(originalParent, false);
             badgeTf.localPosition = Vector3.zero;

@@ -54,8 +54,8 @@ MonoBehaviour:
   m_ReflectionProbeBlending: 1
   m_ReflectionProbeBoxProjection: 1
   m_ReflectionProbeAtlas: 1
-  m_ShadowDistance: 220
-  m_ShadowCascadeCount: 1
+  m_ShadowDistance: 90
+  m_ShadowCascadeCount: 4
   m_Cascade2Split: 0.25
   m_Cascade3Split: {x: 0.207, y: 0.575}
   m_Cascade4Split: {x: 0, y: 0.36199996, z: 0.609}

@@ -79,12 +79,25 @@ namespace ChristmasTree
         [SerializeField] private int randomSeed = 12345;
         [SerializeField, Min(0f)] private float emissionIntensity = 12.0f;
 
+        [Header("LOD & Performance")]
+        [SerializeField] private bool enableLODs = true;
+        [SerializeField, Range(0.05f, 0.9f)] private float lod0ScreenHeight = 0.25f;
+        [SerializeField, Range(0.01f, 0.5f)] private float lod1ScreenHeight = 0.10f;
+        [SerializeField, Range(0.001f, 0.2f)] private float lod2ScreenHeight = 0.02f;
+        [SerializeField] private bool bulbsCastShadows = false;
+        [SerializeField] private bool garlandCastShadows = false;
+
         private LineRenderer _lineRenderer;
         private readonly List<Vector3> _cablePoints = new List<Vector3>(128);
         private MaterialPropertyBlock _propBlock;
         private static Material _fallbackCableMaterial;
         private static Material _fallbackGarlandMaterial;
-        private Mesh _garlandMesh;
+        private static Material _batchedBulbMaterial;
+        private Mesh _garlandMeshLod0;
+        private Mesh _garlandMeshLod1;
+        private Mesh _garlandMeshLod2;
+        private Mesh _bulbMeshLod1;
+        private Mesh _bulbMeshLod2;
         private bool _isRegenerating;
 #if UNITY_EDITOR
         private bool _editorRegenQueued;
@@ -255,19 +268,27 @@ namespace ChristmasTree
                     DestroyImmediate(garland.gameObject);
             }
 
-            ReleaseGarlandMesh();
+            ReleaseGeneratedMeshes();
         }
 
-        private void ReleaseGarlandMesh()
+        private void ReleaseGeneratedMeshes()
         {
-            if (_garlandMesh != null)
-            {
-                if (Application.isPlaying)
-                    Destroy(_garlandMesh);
-                else
-                    DestroyImmediate(_garlandMesh);
-                _garlandMesh = null;
-            }
+            DestroyMeshSafe(ref _garlandMeshLod0);
+            DestroyMeshSafe(ref _garlandMeshLod1);
+            DestroyMeshSafe(ref _garlandMeshLod2);
+            DestroyMeshSafe(ref _bulbMeshLod1);
+            DestroyMeshSafe(ref _bulbMeshLod2);
+        }
+
+        private static void DestroyMeshSafe(ref Mesh mesh)
+        {
+            if (mesh == null)
+                return;
+            if (Application.isPlaying)
+                Destroy(mesh);
+            else
+                DestroyImmediate(mesh);
+            mesh = null;
         }
 
         public void Regenerate()
@@ -317,7 +338,7 @@ namespace ChristmasTree
 
         private void OnDestroy()
         {
-            ReleaseGarlandMesh();
+            ReleaseGeneratedMeshes();
         }
 
         private void LateUpdate()
@@ -472,23 +493,61 @@ namespace ChristmasTree
                     DestroyImmediate(existing.gameObject);
             }
 
-            ReleaseGarlandMesh();
+            DestroyMeshSafe(ref _garlandMeshLod0);
+            DestroyMeshSafe(ref _garlandMeshLod1);
+            DestroyMeshSafe(ref _garlandMeshLod2);
 
             if (!enableGarland || controlPoints == null || controlPoints.Count < 2)
                 return;
 
-            int segCount = controlPoints.Count - 1;
-            int ringsPerSeg = Mathf.Clamp(garlandBoughRingsPerSegment, 4, 32);
-            int boughsPerRing = Mathf.Clamp(garlandBoughsPerRing, 3, 8);
-            int subs = Mathf.Clamp(subdivisionsPerSegment, 2, 64);
+            var garlandGo = new GameObject(GeneratedGarlandName);
+            garlandGo.transform.SetParent(transform, false);
+            ShadowCastingMode shadowMode = garlandCastShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
 
+            int segCount = controlPoints.Count - 1;
+            int ringsLod0 = Mathf.Clamp(garlandBoughRingsPerSegment, 4, 32);
+            int boughsLod0 = Mathf.Clamp(garlandBoughsPerRing, 3, 8);
+            int subsLod0 = Mathf.Clamp(subdivisionsPerSegment, 2, 64);
+
+            _garlandMeshLod0 = BuildBoughGarlandMesh("ProceduralGarland_LOD0", segCount, ringsLod0, boughsLod0, subsLod0, 1f);
+            MeshRenderer mr0 = CreateGarlandLodRenderer("Garland_LOD0", garlandGo.transform, _garlandMeshLod0, shadowMode);
+
+            if (!enableLODs)
+                return;
+
+            int ringsLod1 = Mathf.Max(3, ringsLod0 / 2);
+            int boughsLod1 = Mathf.Max(3, boughsLod0 - 2);
+            int subsLod1 = Mathf.Max(2, subsLod0 / 2);
+            _garlandMeshLod1 = BuildBoughGarlandMesh("ProceduralGarland_LOD1", segCount, ringsLod1, boughsLod1, subsLod1, 1.22f);
+            MeshRenderer mr1 = CreateGarlandLodRenderer("Garland_LOD1", garlandGo.transform, _garlandMeshLod1, shadowMode);
+
+            int subsLod2 = Mathf.Max(2, subsLod0 / 3);
+            _garlandMeshLod2 = BuildTubeGarlandMesh("ProceduralGarland_LOD2", segCount, subsLod2, garlandRadius * 0.68f);
+            MeshRenderer mr2 = CreateGarlandLodRenderer("Garland_LOD2", garlandGo.transform, _garlandMeshLod2, shadowMode);
+
+            ApplyThreeTierLODGroup(garlandGo, new[] { mr0 }, new[] { mr1 }, new[] { mr2 });
+        }
+
+        private MeshRenderer CreateGarlandLodRenderer(string childName, Transform parent, Mesh mesh, ShadowCastingMode shadowMode)
+        {
+            var go = new GameObject(childName);
+            go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            if (garlandFoliageMaterial != null)
+                mr.sharedMaterial = garlandFoliageMaterial;
+            mr.shadowCastingMode = shadowMode;
+            return mr;
+        }
+
+        private Mesh BuildBoughGarlandMesh(string meshName, int segCount, int ringsPerSeg, int boughsPerRing, int subs, float boughSizeMult)
+        {
             int boughCount = segCount * ringsPerSeg * boughsPerRing;
             int coreSampleCount = segCount * subs + 1;
             var verts = new List<Vector3>(boughCount * 18 + coreSampleCount * 20);
             var uvs = new List<Vector2>(boughCount * 18 + coreSampleCount * 20);
             var tris = new List<int>(boughCount * 18 + coreSampleCount * 30);
 
-            // 1. Slim inner 5-sided core tube so there are never pinholes between boughs
             const int coreSides = 5;
             float coreRadius = garlandRadius * 0.24f;
             Vector3 firstTan = transform.InverseTransformDirection(EvaluateSegmentTangent(0, 0f));
@@ -541,10 +600,8 @@ namespace ChristmasTree
                 }
             }
 
-            // 2. Overlapping low-poly pine bough wedges (matching PineBoughMesh silhouette)
             var rng = new System.Random(randomSeed ^ 0x5F3759DF);
-            Vector3 boughTan0 = firstTan;
-            ComputeOrthonormalFrame(boughTan0, out Vector3 bNorm, out Vector3 bBinorm);
+            ComputeOrthonormalFrame(firstTan, out Vector3 bNorm, out Vector3 bBinorm);
 
             int ringIndex = 0;
             for (int s = 0; s < segCount; s++)
@@ -588,7 +645,7 @@ namespace ChristmasTree
                         right.Normalize();
                         Vector3 up = Vector3.Cross(fwd, right).normalized;
 
-                        float scaleJit = 1f + (float)(rng.NextDouble() * 2.0 - 1.0) * garlandRoughness;
+                        float scaleJit = (1f + (float)(rng.NextDouble() * 2.0 - 1.0) * garlandRoughness) * boughSizeMult;
                         float boughLen = Mathf.Max(stepLen * 1.45f, garlandRadius * 2.1f) * scaleJit;
                         float boughWidth = garlandRadius * 0.95f * scaleJit;
                         float boughThick = garlandRadius * 0.62f * scaleJit;
@@ -600,7 +657,6 @@ namespace ChristmasTree
                         Vector3 baseLeft = origin - right * (boughWidth * 0.5f) + fwd * (boughLen * 0.14f) + up * (boughThick * 0.08f);
                         Vector3 baseRight = origin + right * (boughWidth * 0.5f) + fwd * (boughLen * 0.14f) + up * (boughThick * 0.08f);
 
-                        // Outward-facing 6-triangle PineBoughMesh wedge
                         AddFlatTri(verts, uvs, tris, baseTop, tip, baseLeft,   new Vector2(0.5f, 0f), new Vector2(0.5f, 1f), new Vector2(0f, 0f));
                         AddFlatTri(verts, uvs, tris, baseTop, baseRight, tip,  new Vector2(0.5f, 0f), new Vector2(1f, 0f),   new Vector2(0.5f, 1f));
                         AddFlatTri(verts, uvs, tris, baseBot, baseLeft, tip,   new Vector2(0.5f, 0f), new Vector2(0f, 0f),   new Vector2(0.5f, 1f));
@@ -613,24 +669,107 @@ namespace ChristmasTree
                 }
             }
 
-            _garlandMesh = new Mesh
+            var mesh = new Mesh
             {
-                name = "ProceduralGarlandMesh",
+                name = meshName,
                 indexFormat = verts.Count > 60000 ? IndexFormat.UInt32 : IndexFormat.UInt16
             };
-            _garlandMesh.SetVertices(verts);
-            _garlandMesh.SetUVs(0, uvs);
-            _garlandMesh.SetTriangles(tris, 0);
-            _garlandMesh.RecalculateNormals();
-            _garlandMesh.RecalculateBounds();
+            mesh.SetVertices(verts);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
 
-            var garlandGo = new GameObject(GeneratedGarlandName);
-            garlandGo.transform.SetParent(transform, false);
-            var mf = garlandGo.AddComponent<MeshFilter>();
-            mf.sharedMesh = _garlandMesh;
-            var mr = garlandGo.AddComponent<MeshRenderer>();
-            if (garlandFoliageMaterial != null)
-                mr.sharedMaterial = garlandFoliageMaterial;
+        private Mesh BuildTubeGarlandMesh(string meshName, int segCount, int subs, float radius)
+        {
+            const int sides = 5;
+            int sampleCount = segCount * subs + 1;
+            var verts = new List<Vector3>(sampleCount * sides * 4);
+            var uvs = new List<Vector2>(sampleCount * sides * 4);
+            var tris = new List<int>(sampleCount * sides * 6);
+
+            Vector3 firstTan = transform.InverseTransformDirection(EvaluateSegmentTangent(0, 0f));
+            if (firstTan.sqrMagnitude < 1e-8f) firstTan = Vector3.forward;
+            firstTan.Normalize();
+            ComputeOrthonormalFrame(firstTan, out Vector3 normal, out Vector3 binormal);
+
+            var prevRing = new Vector3[sides];
+            var currRing = new Vector3[sides];
+            int idx = 0;
+
+            for (int s = 0; s < segCount; s++)
+            {
+                int startStep = s == 0 ? 0 : 1;
+                for (int step = startStep; step <= subs; step++)
+                {
+                    float t = (float)step / subs;
+                    Vector3 center = transform.InverseTransformPoint(EvaluateSegmentPoint(s, t));
+                    Vector3 tan = transform.InverseTransformDirection(EvaluateSegmentTangent(s, t));
+                    if (tan.sqrMagnitude < 1e-8f) tan = Vector3.forward;
+                    tan.Normalize();
+
+                    normal = Vector3.ProjectOnPlane(normal, tan);
+                    if (normal.sqrMagnitude < 1e-6f)
+                        ComputeOrthonormalFrame(tan, out normal, out binormal);
+                    else
+                    {
+                        normal.Normalize();
+                        binormal = Vector3.Cross(tan, normal).normalized;
+                    }
+
+                    float scallop = (idx % 2 == 0) ? 1.12f : 0.85f;
+                    for (int side = 0; side < sides; side++)
+                    {
+                        float a = (float)side / sides * Mathf.PI * 2f;
+                        currRing[side] = center + (normal * Mathf.Cos(a) + binormal * Mathf.Sin(a)) * (radius * scallop);
+                    }
+
+                    if (idx > 0)
+                    {
+                        for (int side = 0; side < sides; side++)
+                        {
+                            int next = (side + 1) % sides;
+                            AddFlatQuad(verts, uvs, tris,
+                                prevRing[side], prevRing[next], currRing[next], currRing[side],
+                                Vector2.zero, new Vector2(1f, 0f), Vector2.one, new Vector2(0f, 1f));
+                        }
+                    }
+
+                    System.Array.Copy(currRing, prevRing, sides);
+                    idx++;
+                }
+            }
+
+            var mesh = new Mesh
+            {
+                name = meshName,
+                indexFormat = verts.Count > 60000 ? IndexFormat.UInt32 : IndexFormat.UInt16
+            };
+            mesh.SetVertices(verts);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private void ApplyThreeTierLODGroup(GameObject host, Renderer[] lod0, Renderer[] lod1, Renderer[] lod2)
+        {
+            float t0 = Mathf.Clamp(lod0ScreenHeight, 0.05f, 0.9f);
+            float t1 = Mathf.Clamp(lod1ScreenHeight, 0.01f, t0 - 0.01f);
+            float t2 = Mathf.Clamp(lod2ScreenHeight, 0.001f, t1 - 0.005f);
+
+            var lodGroup = host.AddComponent<LODGroup>();
+            lodGroup.fadeMode = LODFadeMode.None;
+            lodGroup.SetLODs(new[]
+            {
+                new LOD(t0, lod0),
+                new LOD(t1, lod1),
+                new LOD(t2, lod2)
+            });
+            lodGroup.RecalculateBounds();
         }
 
         private static void AddFlatQuad(
@@ -663,6 +802,12 @@ namespace ChristmasTree
             binormal = Vector3.Cross(tangent, normal).normalized;
         }
 
+        private struct BulbPlacement
+        {
+            public Vector3 localPos;
+            public Color color;
+        }
+
         private void RebuildBulbs()
         {
             Transform existing = transform.Find(GeneratedContainerName);
@@ -674,12 +819,23 @@ namespace ChristmasTree
                     DestroyImmediate(existing.gameObject);
             }
 
+            DestroyMeshSafe(ref _bulbMeshLod1);
+            DestroyMeshSafe(ref _bulbMeshLod2);
+
             if (!includeLights || bulbSource == null)
                 return;
 
             var containerGo = new GameObject(GeneratedContainerName);
             Transform container = containerGo.transform;
             container.SetParent(transform, false);
+
+            Transform lod0Parent = container;
+            if (enableLODs)
+            {
+                var lod0Go = new GameObject("Bulbs_LOD0");
+                lod0Go.transform.SetParent(container, false);
+                lod0Parent = lod0Go.transform;
+            }
 
             Mesh sourceMesh = null;
             Material fallbackMat = null;
@@ -702,24 +858,124 @@ namespace ChristmasTree
             Vector3 sagDir = NormalizedSagDirection;
             Quaternion rotOffset = Quaternion.Euler(bulbRotationOffset);
             Vector3 localBulbScale = Vector3.one * (baseModelScale * bulbScale);
+            ShadowCastingMode shadowMode = bulbsCastShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
 
             var rng = new System.Random(randomSeed);
             int segCount = controlPoints.Count - 1;
             float stepSize = Mathf.Clamp(bulbSpacing, 0.05f, 1f);
             int bulbIndex = 0;
 
+            var placements = enableLODs ? new List<BulbPlacement>(segCount * 5) : null;
+            var lod0Renderers = enableLODs ? new List<Renderer>(segCount * 5) : null;
+
             for (int s = 0; s < segCount; s++)
             {
                 for (float t = 0f; t < 1f - 1e-4f; t += stepSize)
                 {
-                    SpawnBulb(container, sourceMesh, matToUse, s, t, sagDir, rotOffset, localBulbScale, rng, bulbIndex++);
+                    SpawnBulb(lod0Parent, sourceMesh, matToUse, s, t, sagDir, rotOffset, localBulbScale, shadowMode, rng, bulbIndex++, placements, lod0Renderers);
                 }
             }
 
             if (placeBulbAtEnd && segCount > 0)
             {
-                SpawnBulb(container, sourceMesh, matToUse, segCount - 1, 1f, sagDir, rotOffset, localBulbScale, rng, bulbIndex);
+                SpawnBulb(lod0Parent, sourceMesh, matToUse, segCount - 1, 1f, sagDir, rotOffset, localBulbScale, shadowMode, rng, bulbIndex, placements, lod0Renderers);
             }
+
+            if (!enableLODs || placements.Count == 0)
+                return;
+
+            float approxRadius = Mathf.Max(0.035f, 0.055f * bulbScale);
+            _bulbMeshLod1 = BuildBatchedBulbMesh("BatchedBulbs_LOD1", placements, 1, approxRadius);
+            _bulbMeshLod2 = BuildBatchedBulbMesh("BatchedBulbs_LOD2", placements, 2, approxRadius * 1.25f);
+
+            Material batchedMat = GetOrCreateBatchedBulbMaterial();
+            MeshRenderer mr1 = CreateBatchedBulbRenderer("Bulbs_LOD1", container, _bulbMeshLod1, batchedMat, shadowMode);
+            MeshRenderer mr2 = CreateBatchedBulbRenderer("Bulbs_LOD2", container, _bulbMeshLod2, batchedMat, shadowMode);
+
+            ApplyThreeTierLODGroup(containerGo, lod0Renderers.ToArray(), new[] { mr1 }, new[] { mr2 });
+        }
+
+        private static Material GetOrCreateBatchedBulbMaterial()
+        {
+            if (_batchedBulbMaterial != null)
+                return _batchedBulbMaterial;
+
+            Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            if (shader == null)
+                shader = Shader.Find("Sprites/Default");
+            if (shader != null)
+            {
+                _batchedBulbMaterial = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
+                if (_batchedBulbMaterial.HasProperty(BaseColorId))
+                    _batchedBulbMaterial.SetColor(BaseColorId, Color.white);
+                if (_batchedBulbMaterial.HasProperty(ColorId))
+                    _batchedBulbMaterial.SetColor(ColorId, Color.white);
+            }
+            return _batchedBulbMaterial;
+        }
+
+        private static MeshRenderer CreateBatchedBulbRenderer(string childName, Transform parent, Mesh mesh, Material mat, ShadowCastingMode shadowMode)
+        {
+            var go = new GameObject(childName);
+            go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            if (mat != null)
+                mr.sharedMaterial = mat;
+            mr.shadowCastingMode = shadowMode;
+            return mr;
+        }
+
+        private static Mesh BuildBatchedBulbMesh(string meshName, List<BulbPlacement> placements, int stride, float radius)
+        {
+            int count = 0;
+            for (int i = 0; i < placements.Count; i += stride)
+                count++;
+
+            var verts = new List<Vector3>(count * 6);
+            var colors = new List<Color>(count * 6);
+            var tris = new List<int>(count * 24);
+
+            for (int i = 0; i < placements.Count; i += stride)
+            {
+                Vector3 c = placements[i].localPos;
+                Color col = placements[i].color * 1.6f;
+                col.a = 1f;
+
+                int baseIdx = verts.Count;
+                verts.Add(c + Vector3.up * radius);
+                verts.Add(c + Vector3.down * radius);
+                verts.Add(c + Vector3.forward * radius);
+                verts.Add(c + Vector3.back * radius);
+                verts.Add(c + Vector3.right * radius);
+                verts.Add(c + Vector3.left * radius);
+
+                for (int k = 0; k < 6; k++)
+                    colors.Add(col);
+
+                int top = baseIdx, bot = baseIdx + 1, fwd = baseIdx + 2, back = baseIdx + 3, right = baseIdx + 4, left = baseIdx + 5;
+                tris.Add(top); tris.Add(fwd); tris.Add(right);
+                tris.Add(top); tris.Add(right); tris.Add(back);
+                tris.Add(top); tris.Add(back); tris.Add(left);
+                tris.Add(top); tris.Add(left); tris.Add(fwd);
+
+                tris.Add(bot); tris.Add(right); tris.Add(fwd);
+                tris.Add(bot); tris.Add(back); tris.Add(right);
+                tris.Add(bot); tris.Add(left); tris.Add(back);
+                tris.Add(bot); tris.Add(fwd); tris.Add(left);
+            }
+
+            var mesh = new Mesh
+            {
+                name = meshName,
+                indexFormat = verts.Count > 60000 ? IndexFormat.UInt32 : IndexFormat.UInt16
+            };
+            mesh.SetVertices(verts);
+            mesh.SetColors(colors);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
         }
 
         private void SpawnBulb(
@@ -731,8 +987,11 @@ namespace ChristmasTree
             Vector3 sagDir,
             Quaternion rotOffset,
             Vector3 localScale,
+            ShadowCastingMode shadowMode,
             System.Random rng,
-            int index)
+            int index,
+            List<BulbPlacement> placements,
+            List<Renderer> lod0Renderers)
         {
             Vector3 worldPos = EvaluateSegmentPoint(segIndex, t);
             Vector3 tangent = EvaluateSegmentTangent(segIndex, t);
@@ -758,11 +1017,15 @@ namespace ChristmasTree
                 var mr = bulbGo.AddComponent<MeshRenderer>();
                 if (matToUse != null)
                     mr.sharedMaterial = matToUse;
+                mr.shadowCastingMode = shadowMode;
             }
             else
             {
                 bulbGo = Instantiate(bulbSource);
                 bulbGo.name = $"Bulb_{index:00}";
+                var rList = bulbGo.GetComponentsInChildren<MeshRenderer>();
+                for (int i = 0; i < rList.Length; i++)
+                    rList[i].shadowCastingMode = shadowMode;
             }
 
             Transform bt = bulbGo.transform;
@@ -773,6 +1036,15 @@ namespace ChristmasTree
 
             Color c = PickBulbColor(rng);
             ApplyColorToBulb(bulbGo, c);
+
+            if (placements != null)
+                placements.Add(new BulbPlacement { localPos = transform.InverseTransformPoint(worldPos), color = c });
+            if (lod0Renderers != null)
+            {
+                var mr = bulbGo.GetComponentInChildren<MeshRenderer>();
+                if (mr != null)
+                    lod0Renderers.Add(mr);
+            }
         }
 
         private void ApplySavedOrRegenerateColors()
@@ -780,8 +1052,9 @@ namespace ChristmasTree
             if (enableGarland)
             {
                 Transform garland = transform.Find(GeneratedGarlandName);
-                MeshFilter mf = garland != null ? garland.GetComponent<MeshFilter>() : null;
-                if ((garland == null || mf == null || mf.sharedMesh == null) &&
+                Transform gChild = garland != null ? garland.Find("Garland_LOD0") : null;
+                MeshFilter mf = gChild != null ? gChild.GetComponent<MeshFilter>() : (garland != null ? garland.GetComponent<MeshFilter>() : null);
+                if ((garland == null || mf == null || mf.sharedMesh == null || (enableLODs && gChild == null)) &&
                     controlPoints != null && controlPoints.Count >= 2)
                 {
                     Regenerate();
@@ -807,12 +1080,25 @@ namespace ChristmasTree
                 return;
             }
 
+            Transform bulbParent = container.Find("Bulbs_LOD0");
+            if (enableLODs && (bulbParent == null || container.Find("Bulbs_LOD1") == null))
+            {
+                if (controlPoints != null && controlPoints.Count >= 2)
+                {
+                    Regenerate();
+                    return;
+                }
+            }
+
+            if (bulbParent == null)
+                bulbParent = container;
+
             // Re-apply MaterialPropertyBlock colors because Unity does not serialize MaterialPropertyBlocks
             var rng = new System.Random(randomSeed);
-            for (int i = 0; i < container.childCount; i++)
+            for (int i = 0; i < bulbParent.childCount; i++)
             {
                 Color c = PickBulbColor(rng);
-                ApplyColorToBulb(container.GetChild(i).gameObject, c);
+                ApplyColorToBulb(bulbParent.GetChild(i).gameObject, c);
             }
 
             if (controlPoints != null && controlPoints.Count >= 2)

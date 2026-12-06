@@ -69,17 +69,34 @@ namespace ChristmasTree
                 return;
 
             _staleKeys.Clear();
+            Vector3 localWeightOffset = Vector3.zero;
             foreach (var kv in _limbCounts)
             {
                 if (kv.Key == null || !kv.Key.gameObject.activeInHierarchy)
+                {
                     _staleKeys.Add(kv.Key);
+                    continue;
+                }
+
+                if (liftController != null)
+                {
+                    Vector3 localPos = liftController.transform.InverseTransformPoint(kv.Key.transform.position);
+                    localWeightOffset.x += Mathf.Clamp(localPos.x, -0.85f, 0.85f);
+                    localWeightOffset.z += Mathf.Clamp(localPos.z, -0.85f, 0.85f);
+                }
             }
 
             if (_staleKeys.Count > 0)
             {
                 for (int i = 0; i < _staleKeys.Count; i++)
                     _limbCounts.Remove(_staleKeys[i]);
-                PushCount();
+            }
+
+            if (liftController != null && !liftController.IsNetworkClientProxy)
+            {
+                int count = _limbCounts.Count;
+                _lastReportedCount = count;
+                liftController.SetOccupantLoad(count, count > 0 ? localWeightOffset : Vector3.zero);
             }
         }
 
@@ -97,7 +114,7 @@ namespace ChristmasTree
 
             _lastReportedCount = count;
             if (liftController != null && !liftController.IsNetworkClientProxy)
-                liftController.SetOccupantCount(count);
+                liftController.SetOccupantLoad(count, Vector3.zero);
         }
     }
 }

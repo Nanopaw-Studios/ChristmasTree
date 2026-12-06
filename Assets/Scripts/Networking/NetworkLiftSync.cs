@@ -30,6 +30,8 @@ namespace ChristmasTree.Networking
             Channel.Reliable);
 
         public readonly SyncVar<float> SyncedHeight = new SyncVar<float>(LiftUnreliable);
+        public readonly SyncVar<Vector3> SyncedPosition = new SyncVar<Vector3>(LiftUnreliable);
+        public readonly SyncVar<Quaternion> SyncedRotation = new SyncVar<Quaternion>(LiftUnreliable);
         public readonly SyncVar<float> SyncedVelocityY = new SyncVar<float>(LiftUnreliable);
         public readonly SyncVar<int> SyncedOccupantCount = new SyncVar<int>(LiftReliable);
 
@@ -48,6 +50,8 @@ namespace ChristmasTree.Networking
             {
                 liftController.IsNetworkClientProxy = false;
                 SyncedHeight.Value = liftController.CurrentHeight;
+                SyncedPosition.Value = liftController.CurrentPosition;
+                SyncedRotation.Value = liftController.CurrentRotation;
                 SyncedVelocityY.Value = liftController.CurrentVelocityY;
                 SyncedOccupantCount.Value = liftController.OccupantCount;
             }
@@ -72,7 +76,11 @@ namespace ChristmasTree.Networking
             if (!IsServerInitialized && liftController != null)
             {
                 liftController.IsNetworkClientProxy = true;
-                liftController.ApplyNetworkClientState(SyncedHeight.Value, SyncedVelocityY.Value, SyncedOccupantCount.Value);
+                liftController.ApplyNetworkClientState(
+                    SyncedPosition.Value,
+                    SyncedRotation.Value,
+                    SyncedVelocityY.Value,
+                    SyncedOccupantCount.Value);
             }
         }
 
@@ -141,6 +149,10 @@ namespace ChristmasTree.Networking
             {
                 if (Mathf.Abs(SyncedHeight.Value - liftController.CurrentHeight) > 0.002f)
                     SyncedHeight.Value = liftController.CurrentHeight;
+                if ((SyncedPosition.Value - liftController.CurrentPosition).sqrMagnitude > 0.000004f)
+                    SyncedPosition.Value = liftController.CurrentPosition;
+                if (Quaternion.Angle(SyncedRotation.Value, liftController.CurrentRotation) > 0.25f)
+                    SyncedRotation.Value = liftController.CurrentRotation;
                 if (Mathf.Abs(SyncedVelocityY.Value - liftController.CurrentVelocityY) > 0.01f)
                     SyncedVelocityY.Value = liftController.CurrentVelocityY;
                 if (SyncedOccupantCount.Value != liftController.OccupantCount)
@@ -148,7 +160,11 @@ namespace ChristmasTree.Networking
             }
             else if (IsClientInitialized)
             {
-                liftController.ApplyNetworkClientState(SyncedHeight.Value, SyncedVelocityY.Value, SyncedOccupantCount.Value);
+                liftController.ApplyNetworkClientState(
+                    SyncedPosition.Value,
+                    SyncedRotation.Value,
+                    SyncedVelocityY.Value,
+                    SyncedOccupantCount.Value);
             }
         }
 

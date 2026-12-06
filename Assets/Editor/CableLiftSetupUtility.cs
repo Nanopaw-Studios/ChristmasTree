@@ -84,13 +84,10 @@ namespace ChristmasTree.Editor
             rb.mass = 260f;
             rb.useGravity = true;
             rb.linearDamping = 0.25f;
-            rb.angularDamping = 2.0f;
+            rb.angularDamping = 0.6f;
             rb.interpolation = RigidbodyInterpolation.Interpolate;
             rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
-            rb.constraints =
-                RigidbodyConstraints.FreezeRotationX |
-                RigidbodyConstraints.FreezeRotationY |
-                RigidbodyConstraints.FreezeRotationZ;
+            rb.constraints = RigidbodyConstraints.None;
 
             Transform attachPoint = EnsureChild(liftRoot.transform, "CableAttachPoint", new Vector3(0f, 2.31f, 0.025f));
 

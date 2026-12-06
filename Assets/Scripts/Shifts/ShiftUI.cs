@@ -5,6 +5,8 @@ namespace ChristmasTree.Shifts
 {
     public class ShiftUI : MonoBehaviour
     {
+        public static ShiftUI Instance { get; private set; }
+
         private Text _clockText;
         private Text _phaseText;
         private GameObject _bannerPanel;
@@ -14,6 +16,7 @@ namespace ChristmasTree.Shifts
         private Text _fatigueText;
         private Text _exhaustedWarningText;
         private Image _fadeOverlay;
+        private Image _introBlackOverlay;
         private Image _fatigueVignette;
 
         private PlayerSleepController _localSleeper;
@@ -22,6 +25,9 @@ namespace ChristmasTree.Shifts
         private float _lockNoticeTimer;
         private float _fadeAlpha;
         private float _targetFadeAlpha;
+        private float _introBlackHoldTimer;
+        private float _introBlackFadeDuration = 1.8f;
+        private float _introBlackAlpha;
         private CanvasGroup _bannerGroup;
         private float _bannerAlpha;
         private int _lastClockShift = -1;
@@ -31,6 +37,7 @@ namespace ChristmasTree.Shifts
 
         private void Awake()
         {
+            Instance = this;
             BuildUI();
         }
 
@@ -45,10 +52,24 @@ namespace ChristmasTree.Shifts
 
         private void OnDestroy()
         {
+            if (Instance == this)
+                Instance = null;
             if (ShiftManager.Instance != null)
             {
                 ShiftManager.Instance.OnWakeUpTriggered -= HandleWakeUp;
                 ShiftManager.Instance.OnQuartersLockChanged -= HandleLockChanged;
+            }
+        }
+
+        public void BeginIntroBlackout(float holdDuration = 0.65f, float fadeDuration = 1.8f)
+        {
+            _introBlackHoldTimer = Mathf.Max(0f, holdDuration);
+            _introBlackFadeDuration = Mathf.Max(0.1f, fadeDuration);
+            _introBlackAlpha = 1f;
+            if (_introBlackOverlay != null)
+            {
+                _introBlackOverlay.transform.SetAsLastSibling();
+                _introBlackOverlay.color = new Color(0f, 0f, 0f, 1f);
             }
         }
 
@@ -226,6 +247,20 @@ namespace ChristmasTree.Shifts
 
         private void UpdateFadeAndVignette()
         {
+            if (_introBlackOverlay != null && _introBlackAlpha > 0f)
+            {
+                if (_introBlackHoldTimer > 0f)
+                {
+                    _introBlackHoldTimer -= Time.unscaledDeltaTime;
+                }
+                else
+                {
+                    float fadeRate = 1f / Mathf.Max(0.1f, _introBlackFadeDuration);
+                    _introBlackAlpha = Mathf.MoveTowards(_introBlackAlpha, 0f, Time.unscaledDeltaTime * fadeRate);
+                }
+                _introBlackOverlay.color = new Color(0f, 0f, 0f, _introBlackAlpha);
+            }
+
             if (_fadeOverlay != null)
             {
                 bool sleeping = _localSleeper != null && _localSleeper.IsPlayerSleeping;
@@ -338,6 +373,18 @@ namespace ChristmasTree.Shifts
             exRt.pivot = new Vector2(0f, 0f);
             exRt.anchoredPosition = new Vector2(18f, 74f);
             _exhaustedWarningText.gameObject.SetActive(false);
+
+            var introBlackGo = new GameObject("IntroBlackOverlay", typeof(RectTransform), typeof(Image));
+            introBlackGo.transform.SetParent(transform, false);
+            introBlackGo.transform.SetAsLastSibling();
+            var ibRt = introBlackGo.GetComponent<RectTransform>();
+            ibRt.anchorMin = Vector2.zero;
+            ibRt.anchorMax = Vector2.one;
+            ibRt.offsetMin = Vector2.zero;
+            ibRt.offsetMax = Vector2.zero;
+            _introBlackOverlay = introBlackGo.GetComponent<Image>();
+            _introBlackOverlay.raycastTarget = false;
+            _introBlackOverlay.color = Color.clear;
         }
 
         private static Text CreateText(Transform parent, Font font, string content, int size, FontStyle style, Color color, TextAnchor align, Vector2 anchoredPos, Vector2 sizeDelta)

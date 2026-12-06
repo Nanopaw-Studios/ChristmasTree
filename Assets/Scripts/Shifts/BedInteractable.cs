@@ -28,7 +28,13 @@ namespace ChristmasTree.Shifts
 
         public Collider[] BedColliders => _bedColliders;
         public bool IsOccupied => OccupantClientId.Value >= 0;
+        public int AssignedOwnerClientId => assignedOwnerClientId;
         public bool CanInteract => true;
+
+        public void SetAssignedOwner(int clientId)
+        {
+            assignedOwnerClientId = clientId;
+        }
 
         public Vector3 SleepWorldPosition => sleepAnchor != null
             ? sleepAnchor.position
@@ -56,6 +62,13 @@ namespace ChristmasTree.Shifts
             {
                 if (IsOccupied)
                     return "Bed Occupied";
+                if (assignedOwnerClientId >= 0)
+                {
+                    PlayerSleepController localSleeper = FindLocalSleeper();
+                    int localClientId = localSleeper != null && localSleeper.IsSpawned ? localSleeper.OwnerId : 0;
+                    if (localClientId != assignedOwnerClientId)
+                        return "Assigned to another Elf";
+                }
                 if (ShiftManager.Instance != null && ShiftManager.Instance.CanPlayerSleep)
                     return "Click [LMB / E] Sleep in Bed";
                 if (ShiftManager.Instance != null && ShiftManager.Instance.QuartersLocked)

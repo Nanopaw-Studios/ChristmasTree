@@ -34,7 +34,7 @@ namespace ChristmasTree
         [SerializeField] private GameObject toastRoot;
         [SerializeField] private Text toastText;
 
-        private bool _introActive = true;
+        private bool _introActive = false;
         private bool _paused;
         private float _toastTimer;
         private float _toastElapsed;
@@ -72,9 +72,10 @@ namespace ChristmasTree
                 });
             }
 
-            if (_introActive)
-                DismissIntro();
-            else if (playerController != null)
+            if (MusicManager.Instance != null)
+                MusicManager.Instance.StartAmbientMode();
+
+            if (playerController != null)
                 playerController.SetControlsEnabled(!_paused);
         }
 
@@ -305,12 +306,9 @@ namespace ChristmasTree
                 treeState.OnStateChanged += RefreshChecklist;
 
             if (introPanel != null)
-                introPanel.SetActive(true);
+                introPanel.SetActive(false);
 
-            _introActive = true;
-            if (playerController != null)
-                playerController.SetControlsEnabled(false);
-
+            _introActive = false;
             RefreshChecklist();
         }
 

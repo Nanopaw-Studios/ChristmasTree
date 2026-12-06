@@ -1,3 +1,4 @@
+using ChristmasTree.Shifts;
 using FishNet.Object;
 using FishNet.Object.Synchronizing;
 using FishNet.Transporting;
@@ -25,6 +26,13 @@ namespace ChristmasTree.Networking
             0.04f,
             Channel.Unreliable);
 
+        private static readonly SyncTypeSettings ReliableServerRoomSync = new SyncTypeSettings(
+            WritePermission.ServerOnly,
+            ReadPermission.Observers,
+            0f,
+            Channel.Reliable);
+
+        public readonly SyncVar<int> AssignedRoomIndex = new SyncVar<int>(ReliableServerRoomSync);
         public readonly SyncVar<string> PlayerName = new SyncVar<string>(ReliablePlayerSync);
         public readonly SyncVar<Vector3> SyncedHipsPos = new SyncVar<Vector3>(UnreliablePoseSync);
         public readonly SyncVar<Quaternion> SyncedHipsRot = new SyncVar<Quaternion>(UnreliablePoseSync);
@@ -40,6 +48,7 @@ namespace ChristmasTree.Networking
         private bool _lastAppliedRagdoll;
         private bool _remoteJumpTriggered;
         private float _nextPoseSendTime;
+        private bool _initialWakeTriggered;
 
         private void Awake()
         {
@@ -59,12 +68,25 @@ namespace ChristmasTree.Networking
             if (playerAudioListener != null)
                 playerAudioListener.enabled = false;
 
+            AssignedRoomIndex.Value = -1;
+            AssignedRoomIndex.OnChange += HandleAssignedRoomChanged;
             SyncedRagdolled.OnChange += OnRagdollStateChanged;
         }
 
         private void OnDestroy()
         {
+            AssignedRoomIndex.OnChange -= HandleAssignedRoomChanged;
             SyncedRagdolled.OnChange -= OnRagdollStateChanged;
+        }
+
+        public override void OnStartServer()
+        {
+            base.OnStartServer();
+            if (RoomAssignmentManager.Instance != null)
+            {
+                int roomIdx = RoomAssignmentManager.Instance.AssignRoomForClient(OwnerId);
+                AssignedRoomIndex.Value = roomIdx;
+            }
         }
 
         public override void OnStartClient()
@@ -100,6 +122,10 @@ namespace ChristmasTree.Networking
                 var finale = FindAnyObjectByType<FinaleController>();
                 if (finale != null)
                     finale.BindLocalPlayer(playerCamera, playerController, playerGrabber);
+
+                ShiftUI.Instance?.BeginIntroBlackout(0.65f, 1.8f);
+                if (AssignedRoomIndex.Value >= 0)
+                    TriggerInitialBedWakeUp(AssignedRoomIndex.Value);
             }
             else
             {
@@ -136,6 +162,26 @@ namespace ChristmasTree.Networking
                 if (MusicManager.Instance != null)
                     MusicManager.Instance.PlayMenuTheme();
             }
+        }
+
+        private void HandleAssignedRoomChanged(int prev, int next, bool asServer)
+        {
+            if (asServer && IsClientInitialized)
+                return;
+
+            if (IsOwner && next >= 0)
+                TriggerInitialBedWakeUp(next);
+        }
+
+        private void TriggerInitialBedWakeUp(int roomIndex)
+        {
+            if (_initialWakeTriggered || roomIndex < 0)
+                return;
+            _initialWakeTriggered = true;
+
+            var sleepCtrl = GetComponent<PlayerSleepController>();
+            if (sleepCtrl != null)
+                sleepCtrl.BeginInitialBedWakeUp(roomIndex, 0.65f, 1.65f);
         }
 
         private void OnRagdollStateChanged(bool prev, bool next, bool asServer)

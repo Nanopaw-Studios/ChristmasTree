@@ -289,6 +289,72 @@ namespace ChristmasTree.Shifts
             _activeBed = null;
         }
 
+        public void BeginInitialBedWakeUp(int roomIndex, float holdBlackSeconds = 0.65f, float wakeDelaySeconds = 1.65f)
+        {
+            if (IsSleeping.Value)
+                return;
+
+            BedInteractable bed = RoomAssignmentManager.Instance != null
+                ? RoomAssignmentManager.Instance.GetBedByRoomIndex(roomIndex)
+                : null;
+            if (bed == null)
+                bed = FindAnyObjectByType<BedInteractable>();
+
+            ShiftUI.Instance?.BeginIntroBlackout(holdBlackSeconds, 1.8f);
+
+            if (bed == null)
+                return;
+
+            if (_sleepRoutine != null)
+            {
+                StopCoroutine(_sleepRoutine);
+                _sleepRoutine = null;
+            }
+
+            StartCoroutine(InitialBedWakeRoutine(bed, roomIndex, wakeDelaySeconds));
+        }
+
+        private IEnumerator InitialBedWakeRoutine(BedInteractable bed, int roomIndex, float wakeDelaySeconds)
+        {
+            _activeBed = bed;
+            SetIgnoreBedCollisions(bed.BedColliders, true);
+
+            if (playerGrabber != null)
+            {
+                playerGrabber.DropHeldIfAny();
+                playerGrabber.SetSleepLocked(true);
+            }
+
+            if (playerController != null)
+                playerController.SetSleepLocked(true, bed.transform, bed.SleepCameraWorldPosition);
+
+            Rigidbody hips = activeRagdoll != null ? activeRagdoll.RagdollHips : null;
+            if (hips != null)
+            {
+                hips.linearVelocity = Vector3.zero;
+                hips.angularVelocity = Vector3.zero;
+                hips.isKinematic = true;
+                hips.useGravity = false;
+                hips.position = bed.SleepWorldPosition;
+                hips.rotation = bed.SleepWorldRotation;
+                if (activeRagdoll != null)
+                    activeRagdoll.SetRagdollLimp(true);
+            }
+
+            yield return new WaitForSecondsRealtime(Mathf.Max(0.1f, wakeDelaySeconds));
+
+            ExecuteLocalWakeUp();
+
+            var hud = FindAnyObjectByType<PrototypeHUD>();
+            if (hud != null)
+            {
+                string roomName = RoomAssignmentManager.Instance != null
+                    ? RoomAssignmentManager.Instance.GetRoomName(roomIndex)
+                    : $"Room {roomIndex + 1}";
+                hud.ShowToast($"Woke up in {roomName}", 3.0f);
+            }
+        }
+
         private void SetIgnoreBedCollisions(Collider[] bedCols, bool ignore)
         {
             if (bedCols == null || activeRagdoll == null || activeRagdoll.RagdollColliders == null)

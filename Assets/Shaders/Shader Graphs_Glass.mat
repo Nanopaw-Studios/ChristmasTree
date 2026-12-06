@@ -47,7 +47,7 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _Ambient_Occlusion: 0.5
+    - _Ambient_Occlusion: 0.1
     - _DISABLE_SPECULAR_HIGHLIGHTS: 1
     - _ENVIRONMENTREFLECTIONS_OFF: 0
     - _QueueControl: 0

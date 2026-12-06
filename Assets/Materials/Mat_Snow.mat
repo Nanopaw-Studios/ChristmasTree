@@ -140,10 +140,10 @@ Material:
     - _SnowDriftHeight: 0.15
     - _SnowDriftScale: 3.26
     - _SnowSinkDepth: 0.05
-    - _SnowSmoothness: 0.324
+    - _SnowSmoothness: 0
     - _SnowThickness: 0.32
     - _SparkleScale: 45
-    - _SparkleStrength: 0.083
+    - _SparkleStrength: 0.138
     - _SpecularHighlights: 1
     - _SrcBlend: 1
     - _SrcBlendAlpha: 1

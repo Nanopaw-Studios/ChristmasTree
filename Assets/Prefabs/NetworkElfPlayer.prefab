@@ -756,8 +756,11 @@ MonoBehaviour:
   fallRagdollSpeedThreshold: -6.5
   ragdollRecoverTime: 1
   mouseSensitivity: 0.16
-  firstPersonOffset: {x: 0, y: 0.08, z: 0.24}
+  headEyeHeightOffset: 0.22
+  firstPersonOffset: {x: 0, y: 0.04, z: 0.16}
   thirdPersonOffset: {x: 0.45, y: 0.45, z: -3.2}
+  thirdPersonCamRadius: 0.22
+  thirdPersonWallPadding: 0.12
   sprintFovBoost: 5.5
   headbobAmplitude: 0.045
   headbobFrequency: 9.5
@@ -6767,7 +6770,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e3c430f382484144e925c097c2d33cfe, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Unity.Animation.Rigging::UnityEngine.Animations.Rigging.MultiAimConstraint
-  m_Weight: 0.6
+  m_Weight: 0.85
   m_Data:
     m_ConstrainedObject: {fileID: 5014749393056607489}
     m_SourceObjects:
@@ -6797,8 +6800,8 @@ MonoBehaviour:
         transform: {fileID: 0}
         weight: 0
     m_Offset: {x: 0, y: 0, z: 0}
-    m_MinLimit: -55
-    m_MaxLimit: 55
+    m_MinLimit: -75
+    m_MaxLimit: 75
     m_AimAxis: 4
     m_UpAxis: 2
     m_WorldUpType: 0

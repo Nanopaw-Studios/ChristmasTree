@@ -54,6 +54,18 @@ namespace ChristmasTree.Shifts
         public bool CanPlayerSleep => CurrentPhase.Value == ShiftPhase.BedtimeWarning && !IsQuartersLocked.Value;
         public bool IsAuthority => !IsSpawned || IsServerInitialized;
 
+        public double ElapsedInGameHours
+        {
+            get
+            {
+                int completedDays = Mathf.Max(0, ShiftNumber - 1);
+                float hours = CurrentPhase.Value == ShiftPhase.WakingUp
+                    ? 0f
+                    : Mathf.Clamp(InGameTimeHours.Value, 0f, 24f);
+                return completedDays * 24.0 + hours;
+            }
+        }
+
         public string FormattedTime
         {
             get

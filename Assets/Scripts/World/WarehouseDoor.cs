@@ -373,36 +373,18 @@ namespace ChristmasTree
             _loop.loop = true;
             _loop.volume = 0f;
 
-            _latchClip = CreateTone("SFX_DoorLatch", 0.34f, t =>
+            SFXLibrary lib = SFXLibrary.Load();
+            if (lib == null)
             {
-                float click = Mathf.Sign(Mathf.Sin(2f * Mathf.PI * 1450f * t)) * Mathf.Exp(-46f * t) * 0.30f;
-                float body = Mathf.Sin(2f * Mathf.PI * Mathf.Lerp(120f, 54f, Mathf.Clamp01(t * 6f)) * t) * Mathf.Exp(-9f * t) * 0.55f;
-                float grit = Mathf.Sin(t * 9400f) * Mathf.Exp(-30f * t) * 0.18f;
-                return click + body + grit;
-            });
+                Debug.LogWarning("[WarehouseDoor] SFXLibrary not found at Resources/SFXLibrary.");
+                return;
+            }
 
-            _groanClip = CreateTone("SFX_DoorGroan", 1.25f, t =>
-            {
-                float env = Mathf.Sin(Mathf.PI * Mathf.Clamp01(t / 1.25f));
-                float f = Mathf.Lerp(62f, 41f, t) + Mathf.Sin(t * 9.4f) * 3.5f;
-                float body = Mathf.Sin(2f * Mathf.PI * f * t) * 0.34f
-                           + Mathf.Sin(2f * Mathf.PI * f * 2f * t) * 0.14f
-                           + Mathf.Sin(2f * Mathf.PI * f * 3f * t) * 0.07f;
-                float scrape = Mathf.Sin(t * 3100f + Mathf.Sin(t * 210f) * 4f) * 0.10f;
-                return (body + scrape) * env;
-            });
-
-            _rumbleClip = BuildRumbleClip();
-
-            _slamClip = CreateTone("SFX_DoorSlam", 1.6f, t =>
-            {
-                float drop = Mathf.Sin(2f * Mathf.PI * Mathf.Lerp(96f, 28f, Mathf.Clamp01(t * 5f)) * t) * Mathf.Exp(-5.5f * t) * 0.78f;
-                float ring1 = Mathf.Sin(2f * Mathf.PI * 138f * t) * Mathf.Exp(-4.2f * t) * 0.22f;
-                float ring2 = Mathf.Sin(2f * Mathf.PI * 287f * t) * Mathf.Exp(-6.0f * t) * 0.13f;
-                float ring3 = Mathf.Sin(2f * Mathf.PI * 611f * t) * Mathf.Exp(-9.5f * t) * 0.07f;
-                float crack = Mathf.Sin(t * 12500f) * Mathf.Exp(-38f * t) * 0.30f;
-                return drop + ring1 + ring2 + ring3 + crack;
-            });
+            _latchClip = lib.SFX_DoorLatch;
+            _groanClip = lib.SFX_DoorGroan;
+            _rumbleClip = lib.SFX_DoorRumble;
+            _slamClip = lib.SFX_DoorSlam;
+            _loop.clip = _rumbleClip;
         }
 
         private static void ConfigureSource(AudioSource source)
@@ -414,48 +396,6 @@ namespace ChristmasTree
             source.maxDistance = 110f;
             source.dopplerLevel = 0f;
             source.spread = 40f;
-        }
-
-        private static AudioClip BuildRumbleClip()
-        {
-            const int sampleRate = 44100;
-            const float duration = 2f;
-            int count = Mathf.RoundToInt(duration * sampleRate);
-            float[] data = new float[count];
-
-            for (int i = 0; i < count; i++)
-            {
-                float t = (float)i / sampleRate;
-
-                // whole numbers of cycles over the 2 s window keep the loop seamless
-                float low = Mathf.Sin(2f * Mathf.PI * 30f * t) * 0.34f
-                          + Mathf.Sin(2f * Mathf.PI * 45f * t) * 0.22f
-                          + Mathf.Sin(2f * Mathf.PI * 58f * t) * 0.14f;
-                float grain = Mathf.Sin(2f * Mathf.PI * 210f * t) * Mathf.Sin(2f * Mathf.PI * 2f * t) * 0.06f
-                            + Mathf.Sin(2f * Mathf.PI * 331f * t) * Mathf.Sin(2f * Mathf.PI * 4f * t) * 0.04f;
-                float wobble = 0.85f + 0.15f * Mathf.Sin(2f * Mathf.PI * 1f * t);
-                data[i] = Mathf.Clamp((low + grain) * wobble, -0.95f, 0.95f);
-            }
-
-            AudioClip clip = AudioClip.Create("SFX_DoorRumble", count, 1, sampleRate, false);
-            clip.SetData(data, 0);
-            return clip;
-        }
-
-        private static AudioClip CreateTone(string clipName, float duration, Func<float, float> sampleFunc)
-        {
-            const int sampleRate = 44100;
-            int count = Mathf.Max(1, Mathf.RoundToInt(duration * sampleRate));
-            float[] data = new float[count];
-            for (int i = 0; i < count; i++)
-            {
-                float t = (float)i / sampleRate;
-                data[i] = Mathf.Clamp(sampleFunc(t), -0.95f, 0.95f);
-            }
-
-            AudioClip clip = AudioClip.Create(clipName, count, 1, sampleRate, false);
-            clip.SetData(data, 0);
-            return clip;
         }
     }
 }

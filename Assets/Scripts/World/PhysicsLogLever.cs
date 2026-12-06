@@ -12,7 +12,9 @@ namespace ChristmasTree
         [SerializeField] private TreeTrunkController trunkController;
         [SerializeField] private float startAngle;
         [SerializeField] private float targetAngle = 90f;
-        [SerializeField] private float pullForce = 65f;
+        [SerializeField] private float pullForce = 28f;
+        [SerializeField] private float maxPullForce = 55f;
+        [SerializeField] private float maxAngularSpeed = 1.6f;
         [SerializeField] private float completionThreshold = 0.96f;
         [SerializeField] private Vector3 handleLocalOffset = new Vector3(0f, 1.0f, 0f);
 
@@ -68,15 +70,20 @@ namespace ChristmasTree
 
             if (trunkController == null)
                 trunkController = FindAnyObjectByType<TreeTrunkController>();
+
+            if (leverRb != null)
+                leverRb.maxAngularVelocity = maxAngularSpeed;
         }
 
         public void PullToward(Vector3 worldTargetPos)
         {
             if (IsCompleted || leverRb == null)
                 return;
+            if (!float.IsFinite(worldTargetPos.x) || !float.IsFinite(worldTargetPos.y) || !float.IsFinite(worldTargetPos.z))
+                return;
 
             Vector3 handlePos = transform.TransformPoint(handleLocalOffset);
-            Vector3 force = Vector3.ClampMagnitude((worldTargetPos - handlePos) * pullForce, 120f);
+            Vector3 force = Vector3.ClampMagnitude((worldTargetPos - handlePos) * pullForce, maxPullForce);
             leverRb.WakeUp();
             leverRb.AddForceAtPosition(force, handlePos, ForceMode.Force);
         }
@@ -86,7 +93,19 @@ namespace ChristmasTree
             if (IsNetworkClientProxy || hingeJoint == null)
                 return;
 
-            Progress = Mathf.Clamp01(Mathf.InverseLerp(startAngle, targetAngle, hingeJoint.angle));
+            float rawAngle = hingeJoint.angle;
+            if (!float.IsFinite(rawAngle))
+            {
+                rawAngle = startAngle;
+                if (leverRb != null)
+                    leverRb.angularVelocity = Vector3.zero;
+            }
+
+            float span = targetAngle - startAngle;
+            float t = Mathf.Abs(span) > 1e-4f ? (rawAngle - startAngle) / span : 0f;
+            if (!float.IsFinite(t) || t < 0.005f)
+                t = 0f;
+            Progress = Mathf.Clamp01(t);
 
             if (!IsCompleted && trunkController != null)
             {

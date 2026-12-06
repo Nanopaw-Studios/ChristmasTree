@@ -21,6 +21,7 @@ namespace ChristmasTree
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private static readonly int ColorId = Shader.PropertyToID("_Color");
         private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
+        private static readonly int EmissionIntensityId = Shader.PropertyToID("_EmissionIntensity");
 
         [Header("Control Points")]
         [SerializeField] private bool useLocalSpace = true;
@@ -81,11 +82,18 @@ namespace ChristmasTree
 
         [Header("LOD & Performance")]
         [SerializeField] private bool enableLODs = true;
-        [SerializeField, Range(0.05f, 0.9f)] private float lod0ScreenHeight = 0.25f;
-        [SerializeField, Range(0.01f, 0.5f)] private float lod1ScreenHeight = 0.10f;
-        [SerializeField, Range(0.001f, 0.2f)] private float lod2ScreenHeight = 0.02f;
+        [SerializeField, Range(0.05f, 0.9f)] private float lod0ScreenHeight = 0.14f;
+        [SerializeField, Range(0.01f, 0.5f)] private float lod1ScreenHeight = 0.04f;
+        [SerializeField, Range(0.001f, 0.2f)] private float lod2ScreenHeight = 0.002f;
+        [SerializeField] private bool enableLodCrossFade = true;
+        [SerializeField] private bool animateLodCrossFade = true;
+        [SerializeField, Range(0.05f, 0.5f)] private float lodFadeTransitionWidth = 0.2f;
         [SerializeField] private bool bulbsCastShadows = false;
         [SerializeField] private bool garlandCastShadows = false;
+
+        [Header("Baked GI")]
+        [SerializeField] private bool contributeToBakedGI = true;
+        [SerializeField] private Material[] bakedPaletteMaterials;
 
         private LineRenderer _lineRenderer;
         private readonly List<Vector3> _cablePoints = new List<Vector3>(128);
@@ -406,6 +414,12 @@ namespace ChristmasTree
                 garlandFoliageMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/Mat_GarlandPine.mat");
             if (garlandFoliageMaterial == null)
                 garlandFoliageMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/Mat_PineDark.mat");
+            if (bakedPaletteMaterials == null || bakedPaletteMaterials.Length == 0)
+            {
+                bakedPaletteMaterials = new Material[8];
+                for (int i = 0; i < 8; i++)
+                    bakedPaletteMaterials[i] = AssetDatabase.LoadAssetAtPath<Material>($"Assets/Materials/FairyBulbs/Mat_FairyBulb_{i}.mat");
+            }
 #endif
             if (garlandFoliageMaterial == null)
             {
@@ -657,12 +671,12 @@ namespace ChristmasTree
                         Vector3 baseLeft = origin - right * (boughWidth * 0.5f) + fwd * (boughLen * 0.14f) + up * (boughThick * 0.08f);
                         Vector3 baseRight = origin + right * (boughWidth * 0.5f) + fwd * (boughLen * 0.14f) + up * (boughThick * 0.08f);
 
-                        AddFlatTri(verts, uvs, tris, baseTop, tip, baseLeft,   new Vector2(0.5f, 0f), new Vector2(0.5f, 1f), new Vector2(0f, 0f));
-                        AddFlatTri(verts, uvs, tris, baseTop, baseRight, tip,  new Vector2(0.5f, 0f), new Vector2(1f, 0f),   new Vector2(0.5f, 1f));
-                        AddFlatTri(verts, uvs, tris, baseBot, baseLeft, tip,   new Vector2(0.5f, 0f), new Vector2(0f, 0f),   new Vector2(0.5f, 1f));
-                        AddFlatTri(verts, uvs, tris, baseBot, tip, baseRight,  new Vector2(0.5f, 0f), new Vector2(0.5f, 1f), new Vector2(1f, 0f));
-                        AddFlatTri(verts, uvs, tris, baseTop, baseLeft, baseBot,  new Vector2(0.5f, 0f), new Vector2(0f, 0f), new Vector2(0.5f, 0f));
-                        AddFlatTri(verts, uvs, tris, baseTop, baseBot, baseRight, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(1f, 0f));
+                        AddFlatTri(verts, uvs, tris, baseTop, baseLeft, tip,   new Vector2(0.5f, 0f), new Vector2(0f, 0f),   new Vector2(0.5f, 1f));
+                        AddFlatTri(verts, uvs, tris, baseTop, tip, baseRight,  new Vector2(0.5f, 0f), new Vector2(0.5f, 1f), new Vector2(1f, 0f));
+                        AddFlatTri(verts, uvs, tris, baseBot, tip, baseLeft,   new Vector2(0.5f, 0f), new Vector2(0.5f, 1f), new Vector2(0f, 0f));
+                        AddFlatTri(verts, uvs, tris, baseBot, baseRight, tip,  new Vector2(0.5f, 0f), new Vector2(1f, 0f),   new Vector2(0.5f, 1f));
+                        AddFlatTri(verts, uvs, tris, baseTop, baseBot, baseLeft,  new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 0f));
+                        AddFlatTri(verts, uvs, tris, baseTop, baseRight, baseBot, new Vector2(0.5f, 0f), new Vector2(1f, 0f),   new Vector2(0.5f, 0f));
                     }
 
                     ringIndex++;
@@ -762,13 +776,13 @@ namespace ChristmasTree
             float t2 = Mathf.Clamp(lod2ScreenHeight, 0.001f, t1 - 0.005f);
 
             var lodGroup = host.AddComponent<LODGroup>();
-            lodGroup.fadeMode = LODFadeMode.None;
-            lodGroup.SetLODs(new[]
-            {
-                new LOD(t0, lod0),
-                new LOD(t1, lod1),
-                new LOD(t2, lod2)
-            });
+            lodGroup.fadeMode = enableLodCrossFade ? LODFadeMode.CrossFade : LODFadeMode.None;
+            lodGroup.animateCrossFading = animateLodCrossFade;
+            float fadeW = enableLodCrossFade ? Mathf.Clamp(lodFadeTransitionWidth, 0.05f, 0.5f) : 0f;
+            var l0 = new LOD(t0, lod0) { fadeTransitionWidth = fadeW };
+            var l1 = new LOD(t1, lod1) { fadeTransitionWidth = fadeW };
+            var l2 = new LOD(t2, lod2) { fadeTransitionWidth = fadeW };
+            lodGroup.SetLODs(new[] { l0, l1, l2 });
             lodGroup.RecalculateBounds();
         }
 
@@ -886,13 +900,55 @@ namespace ChristmasTree
 
             float approxRadius = Mathf.Max(0.035f, 0.055f * bulbScale);
             _bulbMeshLod1 = BuildBatchedBulbMesh("BatchedBulbs_LOD1", placements, 1, approxRadius);
-            _bulbMeshLod2 = BuildBatchedBulbMesh("BatchedBulbs_LOD2", placements, 2, approxRadius * 1.25f);
+            _bulbMeshLod2 = BuildTwoTriBulbMesh("BatchedBulbs_LOD2", placements, approxRadius * 1.25f);
 
             Material batchedMat = GetOrCreateBatchedBulbMaterial();
+            if (batchedMat != null && batchedMat.HasProperty(EmissionIntensityId))
+                batchedMat.SetFloat(EmissionIntensityId, emissionIntensity);
             MeshRenderer mr1 = CreateBatchedBulbRenderer("Bulbs_LOD1", container, _bulbMeshLod1, batchedMat, shadowMode);
             MeshRenderer mr2 = CreateBatchedBulbRenderer("Bulbs_LOD2", container, _bulbMeshLod2, batchedMat, shadowMode);
 
             ApplyThreeTierLODGroup(containerGo, lod0Renderers.ToArray(), new[] { mr1 }, new[] { mr2 });
+        }
+
+        private static Mesh BuildTwoTriBulbMesh(string meshName, List<BulbPlacement> placements, float radius)
+        {
+            int count = placements.Count;
+            var verts = new List<Vector3>(count * 4);
+            var colors = new List<Color>(count * 4);
+            var tris = new List<int>(count * 6);
+
+            for (int i = 0; i < count; i++)
+            {
+                Vector3 c = placements[i].localPos;
+                Color col = placements[i].color;
+                col.a = 1f;
+
+                int baseIdx = verts.Count;
+                // Two crossed triangles (XY + ZY) -> 2 triangles per bulb, visible from any angle with Cull Off
+                verts.Add(c + new Vector3(0f, radius, 0f));
+                verts.Add(c + new Vector3(-radius, -radius * 0.7f, 0f));
+                verts.Add(c + new Vector3(radius, -radius * 0.7f, 0f));
+                verts.Add(c + new Vector3(0f, -radius * 0.7f, radius));
+
+                for (int k = 0; k < 4; k++)
+                    colors.Add(col);
+
+                tris.Add(baseIdx); tris.Add(baseIdx + 1); tris.Add(baseIdx + 2);
+                tris.Add(baseIdx); tris.Add(baseIdx + 3); tris.Add(baseIdx + 1);
+            }
+
+            var mesh = new Mesh
+            {
+                name = meshName,
+                indexFormat = verts.Count > 60000 ? IndexFormat.UInt32 : IndexFormat.UInt16
+            };
+            mesh.SetVertices(verts);
+            mesh.SetColors(colors);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
         }
 
         private static Material GetOrCreateBatchedBulbMaterial()
@@ -900,7 +956,9 @@ namespace ChristmasTree
             if (_batchedBulbMaterial != null)
                 return _batchedBulbMaterial;
 
-            Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            Shader shader = Shader.Find("Universal Render Pipeline/Custom/BatchedFairyBulb");
+            if (shader == null)
+                shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
             if (shader == null)
                 shader = Shader.Find("Sprites/Default");
             if (shader != null)
@@ -939,7 +997,7 @@ namespace ChristmasTree
             for (int i = 0; i < placements.Count; i += stride)
             {
                 Vector3 c = placements[i].localPos;
-                Color col = placements[i].color * 1.6f;
+                Color col = placements[i].color;
                 col.a = 1f;
 
                 int baseIdx = verts.Count;
@@ -1034,8 +1092,36 @@ namespace ChristmasTree
             bt.rotation = worldRot;
             bt.localScale = localScale;
 
-            Color c = PickBulbColor(rng);
-            ApplyColorToBulb(bulbGo, c);
+            Color c = PickBulbColor(rng, out int paletteIndex);
+            bool usedBakedMat = false;
+            if (contributeToBakedGI && useFestivePalette && bakedPaletteMaterials != null &&
+                paletteIndex >= 0 && paletteIndex < bakedPaletteMaterials.Length && bakedPaletteMaterials[paletteIndex] != null)
+            {
+                Material bakedMat = bakedPaletteMaterials[paletteIndex];
+                var rList = bulbGo.GetComponentsInChildren<MeshRenderer>();
+                for (int i = 0; i < rList.Length; i++)
+                {
+                    if (rList[i] != null)
+                        rList[i].sharedMaterial = bakedMat;
+                }
+                usedBakedMat = true;
+            }
+
+            if (!usedBakedMat)
+                ApplyColorToBulb(bulbGo, c);
+
+#if UNITY_EDITOR
+            if (contributeToBakedGI && !Application.isPlaying && GetComponent<FairyLightSpool>() == null)
+            {
+                GameObjectUtility.SetStaticEditorFlags(bulbGo, StaticEditorFlags.ContributeGI);
+                var rList = bulbGo.GetComponentsInChildren<MeshRenderer>();
+                for (int i = 0; i < rList.Length; i++)
+                {
+                    if (rList[i] != null)
+                        rList[i].scaleInLightmap = 0f;
+                }
+            }
+#endif
 
             if (placements != null)
                 placements.Add(new BulbPlacement { localPos = transform.InverseTransformPoint(worldPos), color = c });
@@ -1047,15 +1133,34 @@ namespace ChristmasTree
             }
         }
 
+        private bool HasValidBakedPaletteMaterials()
+        {
+            if (!contributeToBakedGI || !useFestivePalette || bakedPaletteMaterials == null || bakedPaletteMaterials.Length == 0)
+                return false;
+            for (int i = 0; i < bakedPaletteMaterials.Length; i++)
+            {
+                if (bakedPaletteMaterials[i] != null)
+                    return true;
+            }
+            return false;
+        }
+
+        private static bool HasValidMesh(Transform parent, string childName)
+        {
+            Transform child = parent != null ? parent.Find(childName) : null;
+            MeshFilter mf = child != null ? child.GetComponent<MeshFilter>() : null;
+            return mf != null && mf.sharedMesh != null;
+        }
+
         private void ApplySavedOrRegenerateColors()
         {
             if (enableGarland)
             {
                 Transform garland = transform.Find(GeneratedGarlandName);
-                Transform gChild = garland != null ? garland.Find("Garland_LOD0") : null;
-                MeshFilter mf = gChild != null ? gChild.GetComponent<MeshFilter>() : (garland != null ? garland.GetComponent<MeshFilter>() : null);
-                if ((garland == null || mf == null || mf.sharedMesh == null || (enableLODs && gChild == null)) &&
-                    controlPoints != null && controlPoints.Count >= 2)
+                bool garlandValid = garland != null && (enableLODs
+                    ? HasValidMesh(garland, "Garland_LOD0") && HasValidMesh(garland, "Garland_LOD1") && HasValidMesh(garland, "Garland_LOD2")
+                    : garland.GetComponent<MeshFilter>()?.sharedMesh != null);
+                if (!garlandValid && controlPoints != null && controlPoints.Count >= 2)
                 {
                     Regenerate();
                     return;
@@ -1081,7 +1186,7 @@ namespace ChristmasTree
             }
 
             Transform bulbParent = container.Find("Bulbs_LOD0");
-            if (enableLODs && (bulbParent == null || container.Find("Bulbs_LOD1") == null))
+            if (enableLODs && (bulbParent == null || !HasValidMesh(container, "Bulbs_LOD1") || !HasValidMesh(container, "Bulbs_LOD2")))
             {
                 if (controlPoints != null && controlPoints.Count >= 2)
                 {
@@ -1093,23 +1198,27 @@ namespace ChristmasTree
             if (bulbParent == null)
                 bulbParent = container;
 
-            // Re-apply MaterialPropertyBlock colors because Unity does not serialize MaterialPropertyBlocks
-            var rng = new System.Random(randomSeed);
-            for (int i = 0; i < bulbParent.childCount; i++)
+            if (!HasValidBakedPaletteMaterials())
             {
-                Color c = PickBulbColor(rng);
-                ApplyColorToBulb(bulbParent.GetChild(i).gameObject, c);
+                // Re-apply MaterialPropertyBlock colors because Unity does not serialize MaterialPropertyBlocks
+                var rng = new System.Random(randomSeed);
+                for (int i = 0; i < bulbParent.childCount; i++)
+                {
+                    Color c = PickBulbColor(rng, out _);
+                    ApplyColorToBulb(bulbParent.GetChild(i).gameObject, c);
+                }
             }
 
             if (controlPoints != null && controlPoints.Count >= 2)
                 UpdateCableGeometry();
         }
 
-        private Color PickBulbColor(System.Random rng)
+        private Color PickBulbColor(System.Random rng, out int paletteIndex)
         {
             if (useFestivePalette && festivePalette != null && festivePalette.Length > 0)
             {
-                Color baseC = festivePalette[rng.Next(0, festivePalette.Length)];
+                paletteIndex = rng.Next(0, festivePalette.Length);
+                Color baseC = festivePalette[paletteIndex];
                 Color.RGBToHSV(baseC, out float h, out float s, out float v);
                 float jitter = (float)(rng.NextDouble() * 0.04 - 0.02);
                 h = Mathf.Repeat(h + jitter, 1f);
@@ -1118,6 +1227,7 @@ namespace ChristmasTree
                 return Color.HSVToRGB(h, s, v);
             }
 
+            paletteIndex = -1;
             float hue = Mathf.Lerp(hueMin, hueMax, (float)rng.NextDouble());
             float sat = Mathf.Lerp(saturationMin, saturationMax, (float)rng.NextDouble());
             float val = Mathf.Lerp(valueMin, valueMax, (float)rng.NextDouble());

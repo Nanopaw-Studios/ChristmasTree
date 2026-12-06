@@ -5,6 +5,25 @@ Shader "Hidden/Universal Render Pipeline/ScreenSpaceAmbientOcclusion"
         #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
+
+        #define AO_DITHER_CELL   2.0
+        #define AO_DITHER_LEVELS 5.0
+
+        static const float kAOBayer4x4[16] =
+        {
+             0,  8,  2, 10,
+            12,  4, 14,  6,
+             3, 11,  1,  9,
+            15,  7, 13,  5
+        };
+
+        half DitherQuantizeAO(half ao, float2 normalizedScreenSpaceUV)
+        {
+            float2 pixel = floor(normalizedScreenSpaceUV * GetScaledScreenParams().xy / AO_DITHER_CELL);
+            uint idx = ((uint)pixel.x & 3u) + (((uint)pixel.y & 3u) << 2);
+            float threshold = (kAOBayer4x4[idx] + 0.5) / 16.0;
+            return (half)(floor(ao * AO_DITHER_LEVELS + threshold) / AO_DITHER_LEVELS);
+        }
     ENDHLSL
 
     SubShader
@@ -107,7 +126,7 @@ Shader "Hidden/Universal Render Pipeline/ScreenSpaceAmbientOcclusion"
 
                 half4 FragBilateralAfterOpaque(Varyings input) : SV_Target
                 {
-                    half ao = FinalBlur(input).r;
+                    half ao = DitherQuantizeAO(FinalBlur(input).r, input.texcoord);
                     return half4(0.0, 0.0, 0.0, ao);
                 }
 
@@ -164,7 +183,7 @@ Shader "Hidden/Universal Render Pipeline/ScreenSpaceAmbientOcclusion"
 
                 half4 FragGaussianAfterOpaque(Varyings input) : SV_Target
                 {
-                    half ao = VerticalGaussianBlur(input).r;
+                    half ao = DitherQuantizeAO(VerticalGaussianBlur(input).r, input.texcoord);
                     return half4(0.0, 0.0, 0.0, ao);
                 }
 
@@ -208,7 +227,7 @@ Shader "Hidden/Universal Render Pipeline/ScreenSpaceAmbientOcclusion"
 
                 half4 FragKawaseAfterOpaque(Varyings input) : SV_Target
                 {
-                    half ao = KawaseBlur(input).r;
+                    half ao = DitherQuantizeAO(KawaseBlur(input).r, input.texcoord);
                     return half4(0.0, 0.0, 0.0, ao);
                 }
 
@@ -237,7 +256,7 @@ Shader "Hidden/Universal Render Pipeline/ScreenSpaceAmbientOcclusion"
                 {
                     UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
 
-                    half ao = HALF_ONE - SSAO_COMMON_SAMPLE_BASEMAP_R(input.texcoord);
+                    half ao = DitherQuantizeAO(HALF_ONE - SSAO_COMMON_SAMPLE_BASEMAP_R(input.texcoord), input.texcoord);
                     return half4(0.0, 0.0, 0.0, ao);
                 }
 

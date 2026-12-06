@@ -15,12 +15,18 @@ namespace ChristmasTree
         [SerializeField] private float sprintSpeed = 11.0f;
         [SerializeField] private float jumpHeight = 1.6f;
         [SerializeField] private float extraFallGravity = 18.0f;
-        [SerializeField] private float fallRagdollAirborneTime = 1.35f;
+        [SerializeField] private float fallRagdollAirborneTime = 2.5f;
         [SerializeField] private float fallRagdollSpeedThreshold = -24.0f;
         [SerializeField] private float ragdollRecoverTime = 1.0f;
         [SerializeField] private float mouseSensitivity = 0.16f;
         [SerializeField] private Vector3 firstPersonOffset = new Vector3(0f, 0.08f, 0.24f);
         [SerializeField] private Vector3 thirdPersonOffset = new Vector3(0.45f, 0.45f, -3.2f);
+
+        [Header("Camera Feel")]
+        [SerializeField] private float sprintFovBoost = 5.5f;
+        [SerializeField] private float headbobAmplitude = 0.045f;
+        [SerializeField] private float headbobFrequency = 9.5f;
+        [SerializeField] private float strafeTiltDegrees = 1.1f;
 
         private float _yaw;
         private float _pitch;
@@ -39,6 +45,7 @@ namespace ChristmasTree
         private float _jumpGraceUntil;
         private bool _isRagdolled;
         private float _airborneTime;
+        private float _fallingTime;
         private float _recoverTimer;
         private float _peakFallSpeed;
         private bool _jumpedForNetwork;
@@ -57,6 +64,12 @@ namespace ChristmasTree
         private bool _minigameLocked;
         private float _upgradeSpeedMultiplier = 1f;
         private float _upgradeJumpMultiplier = 1f;
+        private bool _wasGrounded = true;
+        private float _headbobPhase;
+        private int _lastFootstepStep;
+        private float _headbobWeight;
+        private float _strafeTilt;
+        private float _landDip;
 
         public void SetUpgradeSpeedMultiplier(float multiplier) => _upgradeSpeedMultiplier = Mathf.Clamp(multiplier, 0.5f, 3.0f);
         public void SetUpgradeJumpMultiplier(float multiplier) => _upgradeJumpMultiplier = Mathf.Clamp(multiplier, 0.5f, 2.5f);
@@ -129,6 +142,7 @@ namespace ChristmasTree
             _pitch = 0f;
             _isRagdolled = false;
             _airborneTime = 0f;
+            _fallingTime = 0f;
             _recoverTimer = 0f;
             _jumpQueued = false;
             _pendingBoostVy = 0f;
@@ -207,9 +221,12 @@ namespace ChristmasTree
 
         private void Start()
         {
+            if (PlayerPrefs.HasKey("Menu_MouseSens"))
+                mouseSensitivity = Mathf.Clamp(PlayerPrefs.GetFloat("Menu_MouseSens"), 0.04f, 0.6f);
             _cachedCam = PlayerCamera;
             if (_cachedCam != null)
                 _baseFov = _cachedCam.fieldOfView;
+            _wasGrounded = _isGrounded;
             UpdateRagdollShadowMode();
         }
 
@@ -346,19 +363,21 @@ namespace ChristmasTree
                 _peakFallSpeed = Mathf.Min(_peakFallSpeed, hips.linearVelocity.y);
                 hips.AddForce(Vector3.down * extraFallGravity, ForceMode.Acceleration);
 
-                if (!_isRagdolled && (hips.linearVelocity.y < fallRagdollSpeedThreshold || (_airborneTime >= fallRagdollAirborneTime && hips.linearVelocity.y < -4.0f)))
+                if (hips.linearVelocity.y < -1.0f)
+                    _fallingTime += Time.fixedDeltaTime;
+                else
+                    _fallingTime = 0f;
+
+                if (!_isRagdolled && _fallingTime >= fallRagdollAirborneTime)
                 {
                     _isRagdolled = true;
                     _recoverTimer = 0f;
                     activeRagdoll.SetRagdollLimp(true);
                 }
             }
-            else if (!_isRagdolled && _isGrounded && _peakFallSpeed < -24.0f)
+            else
             {
-                _isRagdolled = true;
-                _recoverTimer = 0f;
-                _peakFallSpeed = 0f;
-                activeRagdoll.SetRagdollLimp(true);
+                _fallingTime = 0f;
             }
 
             if (_isRagdolled)
@@ -373,6 +392,7 @@ namespace ChristmasTree
                     {
                         _isRagdolled = false;
                         _airborneTime = 0f;
+                        _fallingTime = 0f;
                         if (hips.position.y < groundY + activeRagdoll.HipGroundOffset * 0.7f)
                             hips.position = new Vector3(hips.position.x, groundY + activeRagdoll.HipGroundOffset, hips.position.z);
                         activeRagdoll.SetRagdollLimp(false, _yaw);
@@ -388,9 +408,18 @@ namespace ChristmasTree
 
             if (_isGrounded)
             {
+                if (!_wasGrounded && _peakFallSpeed < -3.5f)
+                {
+                    _landDip = Mathf.Max(_landDip, Mathf.Clamp(-_peakFallSpeed * 0.012f, 0.04f, 0.22f));
+                    AddCameraShake(Mathf.Clamp(-_peakFallSpeed * 0.014f, 0.02f, 0.22f));
+                    if (ChristmasAudio.Instance != null)
+                        ChristmasAudio.Instance.PlayLand(Mathf.InverseLerp(3.5f, 18f, -_peakFallSpeed));
+                }
                 _airborneTime = 0f;
+                _fallingTime = 0f;
                 _peakFallSpeed = 0f;
             }
+            _wasGrounded = _isGrounded;
 
             activeRagdoll.ApplyUprightDrive(_yaw);
 
@@ -449,6 +478,8 @@ namespace ChristmasTree
                 _jumpedThisFrame = true;
                 _jumpedForNetwork = true;
                 jumpedOrBoosted = true;
+                if (ChristmasAudio.Instance != null)
+                    ChristmasAudio.Instance.PlayJump();
             }
             _jumpQueued = false;
 
@@ -573,8 +604,36 @@ namespace ChristmasTree
             else
                 headPos = transform.position + Vector3.up * 1.35f;
 
-            cameraPivot.position = headPos + shake;
-            cameraPivot.rotation = Quaternion.Euler(_pitch, _yaw, 0f);
+            float normSpeed = NormalizedSpeed;
+            bool movingInFp = !_thirdPerson && _controlsEnabled && _isGrounded && !_isRagdolled && _moveInput.sqrMagnitude > 0.05f && normSpeed > 0.08f;
+            _headbobWeight = Mathf.Lerp(_headbobWeight, movingInFp ? 1f : 0f, Time.deltaTime * 10f);
+            if (movingInFp)
+            {
+                _headbobPhase += Time.deltaTime * headbobFrequency * Mathf.Lerp(0.75f, 1.35f, normSpeed);
+                int step = Mathf.FloorToInt(_headbobPhase / Mathf.PI);
+                if (step != _lastFootstepStep)
+                {
+                    _lastFootstepStep = step;
+                    if (ChristmasAudio.Instance != null)
+                        ChristmasAudio.Instance.PlayFootstep(_sprintHeld);
+                }
+            }
+
+            Vector3 bobOffset = Vector3.zero;
+            if (_headbobWeight > 0.001f)
+            {
+                bobOffset.y = Mathf.Sin(_headbobPhase * 2f) * headbobAmplitude * _headbobWeight;
+                bobOffset.x = Mathf.Cos(_headbobPhase) * headbobAmplitude * 0.55f * _headbobWeight;
+            }
+
+            _landDip = Mathf.MoveTowards(_landDip, 0f, Time.deltaTime * 0.85f);
+            bobOffset.y -= _landDip;
+
+            float targetTilt = (!_thirdPerson && _controlsEnabled && !_isRagdolled) ? -_moveInput.x * strafeTiltDegrees : 0f;
+            _strafeTilt = Mathf.Lerp(_strafeTilt, targetTilt, Time.deltaTime * 10f);
+
+            cameraPivot.position = headPos + shake + cameraPivot.TransformDirection(bobOffset);
+            cameraPivot.rotation = Quaternion.Euler(_pitch, _yaw, _strafeTilt);
 
             if (cameraTransform != null)
             {
@@ -593,7 +652,8 @@ namespace ChristmasTree
             if (_cachedCam != null)
             {
                 float extraFov = (!_thirdPerson && _isCarrying) ? Mathf.Clamp((_heldItemRadius - 0.8f) * 2.2f, 0f, 12f) : 0f;
-                _cachedCam.fieldOfView = Mathf.Lerp(_cachedCam.fieldOfView, _baseFov + extraFov, Time.deltaTime * 8f);
+                float sprintFov = (_controlsEnabled && _sprintHeld && _moveInput.sqrMagnitude > 0.05f && !_isRagdolled) ? sprintFovBoost : 0f;
+                _cachedCam.fieldOfView = Mathf.Lerp(_cachedCam.fieldOfView, _baseFov + extraFov + sprintFov, Time.deltaTime * 8f);
             }
         }
     }

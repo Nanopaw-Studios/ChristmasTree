@@ -752,12 +752,16 @@ MonoBehaviour:
   sprintSpeed: 11
   jumpHeight: 1.6
   extraFallGravity: 18
-  fallRagdollAirborneTime: 1.35
+  fallRagdollAirborneTime: 1.5
   fallRagdollSpeedThreshold: -6.5
   ragdollRecoverTime: 1
   mouseSensitivity: 0.16
   firstPersonOffset: {x: 0, y: 0.08, z: 0.24}
   thirdPersonOffset: {x: 0.45, y: 0.45, z: -3.2}
+  sprintFovBoost: 5.5
+  headbobAmplitude: 0.045
+  headbobFrequency: 9.5
+  strafeTiltDegrees: 1.1
 --- !u!114 &4587288027983732574
 MonoBehaviour:
   m_ObjectHideFlags: 0

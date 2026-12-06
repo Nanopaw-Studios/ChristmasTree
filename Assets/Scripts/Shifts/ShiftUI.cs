@@ -22,6 +22,12 @@ namespace ChristmasTree.Shifts
         private float _lockNoticeTimer;
         private float _fadeAlpha;
         private float _targetFadeAlpha;
+        private CanvasGroup _bannerGroup;
+        private float _bannerAlpha;
+        private int _lastClockShift = -1;
+        private string _lastClockTime;
+        private ShiftPhase _lastClockPhase = (ShiftPhase)255;
+        private int _lastBedtimeSec = -1;
 
         private void Awake()
         {
@@ -92,9 +98,23 @@ namespace ChristmasTree.Shifts
             if (sm == null || _clockText == null || _phaseText == null)
                 return;
 
-            _clockText.text = $"SHIFT {sm.ShiftNumber}   |   {sm.FormattedTime}";
+            int shift = sm.ShiftNumber;
+            string formattedTime = sm.FormattedTime;
+            if (shift != _lastClockShift || formattedTime != _lastClockTime)
+            {
+                _lastClockShift = shift;
+                _lastClockTime = formattedTime;
+                _clockText.text = $"SHIFT {shift}   |   {formattedTime}";
+            }
 
-            switch (sm.Phase)
+            ShiftPhase phase = sm.Phase;
+            int bedtimeSec = phase == ShiftPhase.BedtimeWarning ? Mathf.CeilToInt(Mathf.Max(0f, sm.CountdownRemaining)) : -1;
+            if (phase == _lastClockPhase && bedtimeSec == _lastBedtimeSec)
+                return;
+
+            _lastClockPhase = phase;
+            _lastBedtimeSec = bedtimeSec;
+            switch (phase)
             {
                 case ShiftPhase.Working:
                     _phaseText.text = "WORKING SHIFT";
@@ -120,6 +140,13 @@ namespace ChristmasTree.Shifts
             if (_bannerPanel == null)
                 return;
 
+            if (_bannerGroup == null)
+            {
+                _bannerGroup = _bannerPanel.GetComponent<CanvasGroup>();
+                if (_bannerGroup == null)
+                    _bannerGroup = _bannerPanel.AddComponent<CanvasGroup>();
+            }
+
             if (_wakeBannerTimer > 0f)
                 _wakeBannerTimer -= Time.deltaTime;
             if (_lockNoticeTimer > 0f)
@@ -127,44 +154,42 @@ namespace ChristmasTree.Shifts
 
             ShiftManager sm = ShiftManager.Instance;
             bool isSleeping = _localSleeper != null && _localSleeper.IsPlayerSleeping;
+            bool show = false;
 
             if (isSleeping)
             {
-                _bannerPanel.SetActive(true);
+                show = true;
                 _bannerTitleText.text = "SLEEPING...";
                 _bannerTitleText.color = new Color(0.75f, 0.90f, 1f, 1f);
                 _bannerSubText.text = sm != null ? $"Waking up at 12:00 AM ({sm.FormattedTime})" : "Resting until midnight...";
-                return;
             }
-
-            if (_wakeBannerTimer > 0f)
+            else if (_wakeBannerTimer > 0f)
             {
-                _bannerPanel.SetActive(true);
+                show = true;
                 _bannerTitleText.text = "GOOD MORNING! TIME TO GET BACK TO WORK.";
                 _bannerTitleText.color = new Color(0.45f, 1f, 0.55f, 1f);
                 _bannerSubText.text = sm != null ? $"Shift {sm.ShiftNumber} Started" : string.Empty;
-                return;
             }
-
-            if (sm != null && sm.Phase == ShiftPhase.BedtimeWarning)
+            else if (sm != null && sm.Phase == ShiftPhase.BedtimeWarning)
             {
-                _bannerPanel.SetActive(true);
+                show = true;
                 _bannerTitleText.text = "SHIFT OVER! GET SOME SLEEP!";
                 _bannerTitleText.color = new Color(1f, 0.82f, 0.25f, 1f);
                 _bannerSubText.text = $"BEDTIME IN {sm.FormattedCountdown} — Return to quarters & interact with your bed";
-                return;
             }
-
-            if (_lockNoticeTimer > 0f || (sm != null && sm.QuartersLocked))
+            else if (_lockNoticeTimer > 0f || (sm != null && sm.QuartersLocked))
             {
-                _bannerPanel.SetActive(true);
+                show = true;
                 _bannerTitleText.text = "QUARTERS LOCKED";
                 _bannerTitleText.color = new Color(1f, 0.35f, 0.30f, 1f);
                 _bannerSubText.text = "Wait until 12:00 AM wake-up";
-                return;
             }
 
-            _bannerPanel.SetActive(false);
+            _bannerAlpha = Mathf.MoveTowards(_bannerAlpha, show ? 1f : 0f, Time.deltaTime * 6f);
+            bool active = _bannerAlpha > 0.01f;
+            if (_bannerPanel.activeSelf != active)
+                _bannerPanel.SetActive(active);
+            _bannerGroup.alpha = _bannerAlpha;
         }
 
         private void UpdateFatigueHud()
@@ -176,7 +201,7 @@ namespace ChristmasTree.Shifts
             float val = _localFatigue != null ? _localFatigue.CurrentFatigue : 0f;
             FatigueTier tier = _localFatigue != null ? _localFatigue.CurrentTier : FatigueTier.WellRested;
 
-            _fatigueFill.fillAmount = norm;
+            _fatigueFill.fillAmount = Mathf.Lerp(_fatigueFill.fillAmount, norm, Time.deltaTime * 10f);
             _fatigueFill.color = Color.Lerp(new Color(0.28f, 0.85f, 0.45f, 1f), new Color(0.95f, 0.25f, 0.22f, 1f), norm);
 
             string tierLabel = tier switch

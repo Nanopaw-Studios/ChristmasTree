@@ -65,6 +65,7 @@ namespace ChristmasTree
         private float _upgradeJumpMultiplier = 1f;
         private bool _wasGrounded = true;
         private float _headbobPhase;
+        private int _lastFootstepStep;
         private float _headbobWeight;
         private float _strafeTilt;
         private float _landDip;
@@ -406,6 +407,8 @@ namespace ChristmasTree
                 {
                     _landDip = Mathf.Max(_landDip, Mathf.Clamp(-_peakFallSpeed * 0.012f, 0.04f, 0.22f));
                     AddCameraShake(Mathf.Clamp(-_peakFallSpeed * 0.014f, 0.02f, 0.22f));
+                    if (ChristmasAudio.Instance != null)
+                        ChristmasAudio.Instance.PlayLand(Mathf.InverseLerp(3.5f, 18f, -_peakFallSpeed));
                 }
                 _airborneTime = 0f;
                 _peakFallSpeed = 0f;
@@ -469,6 +472,8 @@ namespace ChristmasTree
                 _jumpedThisFrame = true;
                 _jumpedForNetwork = true;
                 jumpedOrBoosted = true;
+                if (ChristmasAudio.Instance != null)
+                    ChristmasAudio.Instance.PlayJump();
             }
             _jumpQueued = false;
 
@@ -597,7 +602,16 @@ namespace ChristmasTree
             bool movingInFp = !_thirdPerson && _controlsEnabled && _isGrounded && !_isRagdolled && _moveInput.sqrMagnitude > 0.05f && normSpeed > 0.08f;
             _headbobWeight = Mathf.Lerp(_headbobWeight, movingInFp ? 1f : 0f, Time.deltaTime * 10f);
             if (movingInFp)
+            {
                 _headbobPhase += Time.deltaTime * headbobFrequency * Mathf.Lerp(0.75f, 1.35f, normSpeed);
+                int step = Mathf.FloorToInt(_headbobPhase / Mathf.PI);
+                if (step != _lastFootstepStep)
+                {
+                    _lastFootstepStep = step;
+                    if (ChristmasAudio.Instance != null)
+                        ChristmasAudio.Instance.PlayFootstep(_sprintHeld);
+                }
+            }
 
             Vector3 bobOffset = Vector3.zero;
             if (_headbobWeight > 0.001f)

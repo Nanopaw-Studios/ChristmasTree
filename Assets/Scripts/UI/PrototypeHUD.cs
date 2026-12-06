@@ -47,6 +47,8 @@ namespace ChristmasTree
 
         private const string PrefVolume = "Menu_Volume";
         private const string PrefSens = "Menu_MouseSens";
+        private const string PrefQuality = "Menu_Quality";
+        private Text _qualityButtonText;
 
         public bool IsIntroActive => _introActive;
         public bool IsPaused => _paused;
@@ -178,13 +180,83 @@ namespace ChristmasTree
             }
 
             if (pausePanel != null)
+            {
+                SetupPauseQualityButton();
                 pausePanel.SetActive(false);
+            }
             if (toastRoot != null)
                 toastRoot.SetActive(false);
             if (finaleBannerGroup != null)
                 finaleBannerGroup.alpha = 0f;
 
+            if (PlayerPrefs.HasKey(PrefQuality))
+            {
+                int q = Mathf.Clamp(PlayerPrefs.GetInt(PrefQuality), 0, Mathf.Max(0, QualitySettings.names.Length - 1));
+                QualitySettings.SetQualityLevel(q, true);
+                RefreshQualityButtonLabel();
+            }
+
             StyleCompactPrompt();
+        }
+
+        private void SetupPauseQualityButton()
+        {
+            if (pausePanel == null || resumeButton == null)
+                return;
+
+            if (pausePanel.transform.Find("QualityButton") != null)
+                return;
+
+            if (pausePanel.TryGetComponent<RectTransform>(out var panelRt))
+                panelRt.sizeDelta = new Vector2(panelRt.sizeDelta.x, 450f);
+
+            if (sensitivitySlider != null && sensitivitySlider.TryGetComponent<RectTransform>(out var sensRt))
+                sensRt.anchoredPosition = new Vector2(sensRt.anchoredPosition.x, 95f);
+            if (volumeSlider != null && volumeSlider.TryGetComponent<RectTransform>(out var volRt))
+                volRt.anchoredPosition = new Vector2(volRt.anchoredPosition.x, 40f);
+
+            var qualityGo = Instantiate(resumeButton.gameObject, pausePanel.transform);
+            qualityGo.name = "QualityButton";
+            if (qualityGo.TryGetComponent<RectTransform>(out var qRt))
+                qRt.anchoredPosition = new Vector2(0f, -25f);
+
+            if (resumeButton.TryGetComponent<RectTransform>(out var resRt))
+                resRt.anchoredPosition = new Vector2(resRt.anchoredPosition.x, -78f);
+            if (resetButton != null && resetButton.TryGetComponent<RectTransform>(out var rstRt))
+                rstRt.anchoredPosition = new Vector2(rstRt.anchoredPosition.x, -131f);
+            if (quitButton != null && quitButton.TryGetComponent<RectTransform>(out var quitRt))
+                quitRt.anchoredPosition = new Vector2(quitRt.anchoredPosition.x, -184f);
+
+            var qBtn = qualityGo.GetComponent<Button>();
+            if (qBtn != null)
+            {
+                qBtn.onClick.RemoveAllListeners();
+                qBtn.onClick.AddListener(CycleQualityTier);
+            }
+
+            _qualityButtonText = qualityGo.GetComponentInChildren<Text>(true);
+            RefreshQualityButtonLabel();
+        }
+
+        private void CycleQualityTier()
+        {
+            string[] names = QualitySettings.names;
+            if (names == null || names.Length == 0)
+                return;
+            int next = (QualitySettings.GetQualityLevel() + 1) % names.Length;
+            QualitySettings.SetQualityLevel(next, true);
+            PlayerPrefs.SetInt(PrefQuality, next);
+            RefreshQualityButtonLabel();
+        }
+
+        private void RefreshQualityButtonLabel()
+        {
+            if (_qualityButtonText == null)
+                return;
+            string[] names = QualitySettings.names;
+            int idx = Mathf.Clamp(QualitySettings.GetQualityLevel(), 0, Mathf.Max(0, names.Length - 1));
+            string tierName = names.Length > 0 ? names[idx] : "Default";
+            _qualityButtonText.text = $"Quality: {tierName}";
         }
 
         private void StyleCompactPrompt()

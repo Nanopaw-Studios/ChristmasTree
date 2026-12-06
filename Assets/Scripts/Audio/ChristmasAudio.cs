@@ -29,7 +29,11 @@ namespace ChristmasTree
         private AudioClip _quartersLocked;
         private AudioClip _wakeUpChime;
         private AudioClip _tiredBreath;
+        private AudioClip _footstep;
+        private AudioClip _jump;
+        private AudioClip _land;
 
+        private const string PrefVolume = "Menu_Volume";
         private float _masterVolume = 0.85f;
         public float MasterVolume
         {
@@ -60,6 +64,7 @@ namespace ChristmasTree
             _musicSource.loop = false;
 
             BuildProceduralClips();
+            _masterVolume = PlayerPrefs.GetFloat(PrefVolume, _masterVolume);
             AudioListener.volume = _masterVolume;
         }
 
@@ -180,6 +185,26 @@ namespace ChristmasTree
                 float noise = Mathf.Sin(t * 1730f) * 0.25f + Mathf.Sin(t * 2910f) * 0.15f;
                 return noise * env * 0.14f;
             });
+
+            _footstep = CreateTone("SFX_Footstep", 0.09f, t =>
+            {
+                float f = Mathf.Lerp(95f, 55f, t / 0.09f);
+                float thump = Mathf.Sin(2f * Mathf.PI * f * t) * 0.55f;
+                float scuff = Mathf.Sin(t * 3100f) * 0.12f * Mathf.Exp(-35f * t);
+                return (thump + scuff) * Mathf.Exp(-26f * t);
+            });
+
+            _jump = CreateTone("SFX_Jump", 0.13f, t =>
+            {
+                float f = Mathf.Lerp(180f, 320f, t / 0.13f);
+                return Mathf.Sin(2f * Mathf.PI * f * t) * Mathf.Sin(Mathf.PI * (t / 0.13f)) * 0.30f;
+            });
+
+            _land = CreateTone("SFX_Land", 0.16f, t =>
+            {
+                float f = Mathf.Lerp(110f, 48f, Mathf.Clamp01(t / 0.12f));
+                return Mathf.Sin(2f * Mathf.PI * f * t) * Mathf.Exp(-18f * t) * 0.60f;
+            });
         }
 
         private static AudioClip CreateTone(string clipName, float duration, System.Func<float, float> sampleFunc)
@@ -256,6 +281,9 @@ namespace ChristmasTree
         public void PlayQuartersLocked() => Play(_quartersLocked, 0.96f, 1.02f, 0.80f);
         public void PlayWakeUpChime() => Play(_wakeUpChime, 1.0f, 1.0f, 0.75f);
         public void PlayTiredBreath() => Play(_tiredBreath, 0.92f, 1.08f, 0.45f);
+        public void PlayFootstep(bool sprinting) => Play(_footstep, 0.86f, 1.14f, sprinting ? 0.34f : 0.22f);
+        public void PlayJump() => Play(_jump, 0.94f, 1.08f, 0.28f);
+        public void PlayLand(float impactStrength) => Play(_land, 0.88f, 1.06f, Mathf.Lerp(0.22f, 0.58f, Mathf.Clamp01(impactStrength)));
 
         public void PlayAttach(ItemCategory category)
         {

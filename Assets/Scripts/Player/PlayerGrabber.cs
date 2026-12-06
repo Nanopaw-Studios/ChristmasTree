@@ -499,6 +499,7 @@ namespace ChristmasTree
                         ChristmasAudio.Instance.PlayDetach();
                     else if (ChristmasAudio.Instance != null)
                         ChristmasAudio.Instance.PlayPickup();
+                    playerController?.AddCameraShake(0.025f);
 
                     if (item.TryGetComponent<NetworkGrabbable>(out NetworkGrabbable netItem) && netItem.IsSpawned)
                         netItem.RequestGrab(this);
@@ -1099,6 +1100,7 @@ namespace ChristmasTree
                 }
                 if (ChristmasAudio.Instance != null)
                     ChristmasAudio.Instance.PlayAttach(item.Category);
+                playerController?.AddCameraShake(0.045f);
             }
             else if (freeAttach && freeParent != null)
             {
@@ -1112,6 +1114,7 @@ namespace ChristmasTree
                 }
                 if (ChristmasAudio.Instance != null)
                     ChristmasAudio.Instance.PlayAttach(item.Category);
+                playerController?.AddCameraShake(0.045f);
             }
             else
             {
@@ -1153,6 +1156,7 @@ namespace ChristmasTree
 
             if (ChristmasAudio.Instance != null)
                 ChristmasAudio.Instance.PlayThrow();
+            playerController?.AddCameraShake(0.04f);
         }
 
         private void BuildGhostPreviewForHeld()

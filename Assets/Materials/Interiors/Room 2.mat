@@ -174,7 +174,7 @@ Material:
     - _AlphaClip: 0
     - _AlphaToMask: 0
     - _BaseMetallic: 0
-    - _BaseScale: 0.5
+    - _BaseScale: 0.3
     - _BaseSmoothness: 0.648
     - _Blend: 0
     - _BlendModePreserveSpecular: 1

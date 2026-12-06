@@ -171,16 +171,16 @@ Material:
     - _AddPrecomputedVelocity: 0
     - _AlphaClip: 0
     - _AlphaToMask: 0
-    - _BaseMetallic: 0
-    - _BaseScale: 0.5
-    - _BaseSmoothness: 0.25
+    - _BaseMetallic: 0.769
+    - _BaseScale: 0.25
+    - _BaseSmoothness: 0.605
     - _Blend: 0
     - _BlendModePreserveSpecular: 1
     - _BottomBumpScale: 1
     - _BottomMetallic: 0
     - _BottomScale: 0.5
     - _BottomSmoothness: 0.25
-    - _BumpScale: 9
+    - _BumpScale: 1
     - _ClearCoatMask: 0
     - _ClearCoatSmoothness: 0
     - _ClipSnowExclusions: 0
@@ -224,10 +224,10 @@ Material:
     - _SrcBlend: 1
     - _SrcBlendAlpha: 1
     - _Surface: 0
-    - _TopBumpScale: 0.1
+    - _TopBumpScale: 0.3
     - _TopMetallic: 0
-    - _TopScale: 0.4
-    - _TopSmoothness: 0.81
+    - _TopScale: 0.2
+    - _TopSmoothness: 0.775
     - _TriplanarSharpness: 12
     - _UseBottomFace: 0
     - _UseNegXFace: 0

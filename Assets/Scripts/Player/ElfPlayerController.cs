@@ -15,7 +15,7 @@ namespace ChristmasTree
         [SerializeField] private float sprintSpeed = 11.0f;
         [SerializeField] private float jumpHeight = 1.6f;
         [SerializeField] private float extraFallGravity = 18.0f;
-        [SerializeField] private float fallRagdollAirborneTime = 1.35f;
+        [SerializeField] private float fallRagdollAirborneTime = 2.5f;
         [SerializeField] private float fallRagdollSpeedThreshold = -24.0f;
         [SerializeField] private float ragdollRecoverTime = 1.0f;
         [SerializeField] private float mouseSensitivity = 0.16f;
@@ -45,6 +45,7 @@ namespace ChristmasTree
         private float _jumpGraceUntil;
         private bool _isRagdolled;
         private float _airborneTime;
+        private float _fallingTime;
         private float _recoverTimer;
         private float _peakFallSpeed;
         private bool _jumpedForNetwork;
@@ -141,6 +142,7 @@ namespace ChristmasTree
             _pitch = 0f;
             _isRagdolled = false;
             _airborneTime = 0f;
+            _fallingTime = 0f;
             _recoverTimer = 0f;
             _jumpQueued = false;
             _pendingBoostVy = 0f;
@@ -361,19 +363,21 @@ namespace ChristmasTree
                 _peakFallSpeed = Mathf.Min(_peakFallSpeed, hips.linearVelocity.y);
                 hips.AddForce(Vector3.down * extraFallGravity, ForceMode.Acceleration);
 
-                if (!_isRagdolled && (hips.linearVelocity.y < fallRagdollSpeedThreshold || (_airborneTime >= fallRagdollAirborneTime && hips.linearVelocity.y < -4.0f)))
+                if (hips.linearVelocity.y < -1.0f)
+                    _fallingTime += Time.fixedDeltaTime;
+                else
+                    _fallingTime = 0f;
+
+                if (!_isRagdolled && _fallingTime >= fallRagdollAirborneTime)
                 {
                     _isRagdolled = true;
                     _recoverTimer = 0f;
                     activeRagdoll.SetRagdollLimp(true);
                 }
             }
-            else if (!_isRagdolled && _isGrounded && _peakFallSpeed < -24.0f)
+            else
             {
-                _isRagdolled = true;
-                _recoverTimer = 0f;
-                _peakFallSpeed = 0f;
-                activeRagdoll.SetRagdollLimp(true);
+                _fallingTime = 0f;
             }
 
             if (_isRagdolled)
@@ -388,6 +392,7 @@ namespace ChristmasTree
                     {
                         _isRagdolled = false;
                         _airborneTime = 0f;
+                        _fallingTime = 0f;
                         if (hips.position.y < groundY + activeRagdoll.HipGroundOffset * 0.7f)
                             hips.position = new Vector3(hips.position.x, groundY + activeRagdoll.HipGroundOffset, hips.position.z);
                         activeRagdoll.SetRagdollLimp(false, _yaw);
@@ -411,6 +416,7 @@ namespace ChristmasTree
                         ChristmasAudio.Instance.PlayLand(Mathf.InverseLerp(3.5f, 18f, -_peakFallSpeed));
                 }
                 _airborneTime = 0f;
+                _fallingTime = 0f;
                 _peakFallSpeed = 0f;
             }
             _wasGrounded = _isGrounded;

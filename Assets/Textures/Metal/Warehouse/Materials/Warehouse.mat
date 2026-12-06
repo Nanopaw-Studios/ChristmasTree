@@ -180,7 +180,7 @@ Material:
     - _BottomMetallic: 0
     - _BottomScale: 0.5
     - _BottomSmoothness: 0.25
-    - _BumpScale: 1
+    - _BumpScale: 9
     - _ClearCoatMask: 0
     - _ClearCoatSmoothness: 0
     - _ClipSnowExclusions: 0

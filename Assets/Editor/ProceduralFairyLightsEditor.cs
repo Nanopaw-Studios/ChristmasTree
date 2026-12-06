@@ -11,17 +11,57 @@ namespace ChristmasTree.Editor
         [MenuItem("GameObject/Christmas Tree/Procedural Fairy Lights", false, 10)]
         private static void CreateProceduralFairyLights(MenuCommand menuCommand)
         {
-            var go = new GameObject("ProceduralFairyLights");
+            CreateInstance(menuCommand, "ProceduralFairyLights", false, true, "Create Procedural Fairy Lights");
+        }
+
+        [MenuItem("GameObject/Christmas Tree/Procedural Garland (With Lights)", false, 11)]
+        private static void CreateProceduralGarlandWithLights(MenuCommand menuCommand)
+        {
+            CreateInstance(menuCommand, "ProceduralGarland_Lit", true, true, "Create Procedural Garland (With Lights)");
+        }
+
+        [MenuItem("GameObject/Christmas Tree/Procedural Garland (No Lights)", false, 12)]
+        private static void CreateProceduralGarlandNoLights(MenuCommand menuCommand)
+        {
+            CreateInstance(menuCommand, "ProceduralGarland", true, false, "Create Procedural Garland (No Lights)");
+        }
+
+        private static void CreateInstance(MenuCommand menuCommand, string objectName, bool garland, bool lights, string undoLabel)
+        {
+            var go = new GameObject(objectName);
             GameObjectUtility.SetParentAndAlign(go, menuCommand.context as GameObject);
-            Undo.RegisterCreatedObjectUndo(go, "Create Procedural Fairy Lights");
+            Undo.RegisterCreatedObjectUndo(go, undoLabel);
             var fairy = go.AddComponent<ProceduralFairyLights>();
-            fairy.Regenerate();
+            fairy.ConfigureMode(garland, lights);
             Selection.activeGameObject = go;
         }
 
         public override void OnInspectorGUI()
         {
             var lights = (ProceduralFairyLights)target;
+
+            EditorGUILayout.LabelField("Preset Mode", EditorStyles.boldLabel);
+            EditorGUILayout.BeginHorizontal();
+            if (GUILayout.Button("Fairy Lights Only"))
+            {
+                Undo.RecordObject(lights, "Set Mode: Fairy Lights Only");
+                lights.ConfigureMode(false, true);
+                EditorUtility.SetDirty(lights);
+            }
+            if (GUILayout.Button("Garland + Lights"))
+            {
+                Undo.RecordObject(lights, "Set Mode: Garland + Lights");
+                lights.ConfigureMode(true, true);
+                EditorUtility.SetDirty(lights);
+            }
+            if (GUILayout.Button("Garland Only"))
+            {
+                Undo.RecordObject(lights, "Set Mode: Garland Only");
+                lights.ConfigureMode(true, false);
+                EditorUtility.SetDirty(lights);
+            }
+            EditorGUILayout.EndHorizontal();
+            EditorGUILayout.Space(6);
 
             EditorGUI.BeginChangeCheck();
             DrawDefaultInspector();

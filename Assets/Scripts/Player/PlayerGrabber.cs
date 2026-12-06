@@ -516,11 +516,28 @@ namespace ChristmasTree
                 return false;
 
             int layerMask = ~(1 << 2);
+            float rayReach = reachDistance * _upgradeReachMultiplier;
             Ray ray = new Ray(playerCamera.transform.position, playerCamera.transform.forward);
-            if (Physics.Raycast(ray, out bestHit, reachDistance * _upgradeReachMultiplier, layerMask, QueryTriggerInteraction.Collide))
+            RaycastHit[] directHits = Physics.RaycastAll(ray, rayReach, layerMask, QueryTriggerInteraction.Collide);
+            System.Array.Sort(directHits, (a, b) => a.distance.CompareTo(b.distance));
+            Transform firstSolidBlocker = null;
+            for (int i = 0; i < directHits.Length; i++)
             {
-                if (!IsPlayerCollider(bestHit.collider) && IsValidTargetCollider(bestHit.collider))
+                Collider col = directHits[i].collider;
+                if (col == null || IsPlayerCollider(col) || SnowCoverageManager.IsExclusionCollider(col))
+                    continue;
+
+                if (IsValidTargetCollider(col))
+                {
+                    if (firstSolidBlocker != null && (col.GetComponentInParent<Economy.ShopButtonInteractable>() == null || !col.transform.IsChildOf(firstSolidBlocker)))
+                        break;
+
+                    bestHit = directHits[i];
                     return true;
+                }
+
+                if (!col.isTrigger && firstSolidBlocker == null)
+                    firstSolidBlocker = col.transform;
             }
 
             RaycastHit[] hits = Physics.SphereCastAll(ray, 0.18f, reachDistance, layerMask, QueryTriggerInteraction.Collide);
@@ -530,6 +547,8 @@ namespace ChristmasTree
             {
                 Collider col = hits[i].collider;
                 if (IsPlayerCollider(col) || !IsValidTargetCollider(col))
+                    continue;
+                if (col.GetComponentInParent<Economy.ShopButtonInteractable>() != null)
                     continue;
 
                 if (hits[i].distance < closest)

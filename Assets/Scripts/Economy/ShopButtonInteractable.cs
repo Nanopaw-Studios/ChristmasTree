@@ -69,8 +69,9 @@ namespace ChristmasTree.Economy
                 Vector2 size = rt.rect.size;
                 if (size.x < 10f) size.x = 200f;
                 if (size.y < 10f) size.y = 60f;
-                boxCollider.size = new Vector3(size.x, size.y, 12f);
-                boxCollider.center = new Vector3(0f, 0f, -6f);
+                Vector2 center = rt.rect.center;
+                boxCollider.size = new Vector3(size.x, size.y, 4f);
+                boxCollider.center = new Vector3(center.x, center.y, -2f);
                 boxCollider.isTrigger = true;
             }
         }

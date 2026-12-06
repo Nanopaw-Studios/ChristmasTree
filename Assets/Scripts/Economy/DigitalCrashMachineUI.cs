@@ -236,14 +236,37 @@ namespace ChristmasTree.Economy
             RedrawChart(false);
         }
 
-        private void HandlePlayerCashedOut(string playerName, float mult, int payout)
+        private void HandlePlayerCashedOut(string playerName, float mult, int payout, int bet)
         {
-            AddFeedLine($"<color=#55FF77>{playerName} cashed @ {mult:F2}x (+{payout})</color>");
-            if (_statusText != null)
+            int net = payout - bet;
+            if (net > 0)
             {
-                _statusText.color = new Color(0.35f, 1f, 0.50f, 1f);
-                _statusText.text = $"CASHED OUT @ {mult:F2}x (+{payout} PMC)!";
+                AddFeedLine($"<color=#55FF77>{playerName} cashed @ {mult:F2}x ({payout} PMC, +{net})</color>");
+                if (_statusText != null)
+                {
+                    _statusText.color = new Color(0.35f, 1f, 0.50f, 1f);
+                    _statusText.text = $"CASHED OUT @ {mult:F2}x — {payout} PMC (+{net})!";
+                }
             }
+            else if (net == 0)
+            {
+                AddFeedLine($"<color=#FFD844>{playerName} broke even @ {mult:F2}x ({payout} PMC)</color>");
+                if (_statusText != null)
+                {
+                    _statusText.color = GoldAccent;
+                    _statusText.text = $"BROKE EVEN @ {mult:F2}x ({payout} PMC)";
+                }
+            }
+            else
+            {
+                AddFeedLine($"<color=#FFAA44>{playerName} bailed @ {mult:F2}x ({payout} PMC, {net})</color>");
+                if (_statusText != null)
+                {
+                    _statusText.color = new Color(1.0f, 0.65f, 0.25f, 1f);
+                    _statusText.text = $"BAILED @ {mult:F2}x — {payout} PMC ({net})";
+                }
+            }
+
             if (ChristmasAudio.Instance != null)
                 ChristmasAudio.Instance.PlayWakeUpChime();
 
@@ -349,14 +372,23 @@ namespace ChristmasTree.Economy
             else if (phase == DigitalCrashMachineController.CrashPhase.Flying)
             {
                 bool canCashOut = !controller.ActivePlayerCashedOut;
-                int livePayout = Mathf.RoundToInt(controller.ActiveRoundBet * Mathf.Max(0f, controller.CurrentMultiplier));
+                int bet = controller.ActiveRoundBet;
+                int livePayout = Mathf.RoundToInt(bet * Mathf.Max(0f, controller.CurrentMultiplier));
+                int liveNet = livePayout - bet;
+                string netStr = liveNet > 0 ? $"+{liveNet}" : (liveNet == 0 ? "EVEN" : $"{liveNet}");
+
                 _actionButton.SetInteractable(canCashOut);
-                _actionButton.SetPrompt(canCashOut ? $"[LMB / E] CASH OUT (+{livePayout} PMC)" : "Cashed Out!");
-                if (_actionImage != null) _actionImage.color = canCashOut ? GoldAccent : ButtonDisabled;
+                _actionButton.SetPrompt(canCashOut ? $"[LMB / E] CASH OUT {livePayout} ({netStr})" : "Cashed Out!");
+                if (_actionImage != null)
+                {
+                    _actionImage.color = !canCashOut
+                        ? ButtonDisabled
+                        : (liveNet >= 0 ? GoldAccent : new Color(0.95f, 0.56f, 0.18f, 1f));
+                }
                 if (_actionLabel != null)
                 {
                     _actionLabel.color = canCashOut ? new Color(0.08f, 0.08f, 0.10f, 1f) : Color.white;
-                    _actionLabel.text = canCashOut ? $"CASH OUT  +{livePayout}" : "CASHED OUT!";
+                    _actionLabel.text = canCashOut ? $"CASH OUT  {livePayout} ({netStr})" : "CASHED OUT!";
                 }
             }
             else

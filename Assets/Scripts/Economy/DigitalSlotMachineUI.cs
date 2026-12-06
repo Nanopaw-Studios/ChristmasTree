@@ -12,6 +12,9 @@ namespace ChristmasTree.Economy
         [SerializeField] private PlayerCurrency currency;
         [SerializeField] private TMP_FontAsset fontAsset;
 
+        private const int ReelCells = 4;
+        private const float CellHeight = 200f;
+
         private TMP_Text _spinningAsText;
         private TMP_Text _balanceText;
         private TMP_Text _statusText;
@@ -19,21 +22,26 @@ namespace ChristmasTree.Economy
         private ShopButtonInteractable _spinButton;
         private Image _spinButtonImage;
 
-        private readonly Image[] _reelIcons = new Image[3];
         private readonly Image[] _reelFrames = new Image[3];
+        private readonly Image[,] _reelCellIcons = new Image[3, ReelCells];
+        private readonly RectTransform[,] _reelCellRts = new RectTransform[3, ReelCells];
         private readonly TMP_Text[] _reelLabels = new TMP_Text[3];
+
         private readonly int[] _finalSymbols = { 5, 4, 0 };
+        private readonly float[] _reelScroll = { 5f, 4f, 0f };
+        private readonly float[] _reelStartScroll = new float[3];
+        private readonly float[] _reelTargetScroll = new float[3];
         private readonly bool[] _reelLocked = { true, true, true };
+        private readonly int[] _lastTickIndex = { -1, -1, -1 };
 
         private bool _built;
         private bool _animating;
         private float _spinElapsed;
-        private float _nextTickTime;
         private float _winFlashUntil;
         private int _pendingPayout;
         private string _pendingResult = string.Empty;
 
-        private static readonly float[] ReelLockTimes = { 1.15f, 1.80f, 2.45f };
+        private static readonly float[] ReelLockTimes = { 1.25f, 1.95f, 2.65f };
         private static readonly Color CabinetBg = new Color(0.07f, 0.09f, 0.13f, 0.96f);
         private static readonly Color HeaderBg = new Color(0.11f, 0.15f, 0.21f, 1f);
         private static readonly Color ReelBg = new Color(0.14f, 0.18f, 0.25f, 1f);
@@ -57,6 +65,8 @@ namespace ChristmasTree.Economy
             SubscribeEvents();
             RefreshHeader();
             RefreshSpinButton();
+            for (int i = 0; i < 3; i++)
+                UpdateReelStripVisual(i);
         }
 
         private void OnDisable()
@@ -123,29 +133,43 @@ namespace ChristmasTree.Economy
             if (_animating)
             {
                 _spinElapsed += Time.unscaledDeltaTime;
-                bool tickSwap = Time.unscaledTime >= _nextTickTime;
-                if (tickSwap)
-                    _nextTickTime = Time.unscaledTime + 0.075f;
 
                 for (int i = 0; i < 3; i++)
                 {
-                    if (!_reelLocked[i])
+                    if (_reelLocked[i])
+                        continue;
+
+                    float lockTime = ReelLockTimes[i];
+                    if (_spinElapsed >= lockTime)
                     {
-                        if (_spinElapsed >= ReelLockTimes[i])
+                        _reelLocked[i] = true;
+                        _reelScroll[i] = _reelTargetScroll[i];
+                        UpdateReelStripVisual(i);
+                        SetReelLabel(i, _finalSymbols[i]);
+                        if (ChristmasAudio.Instance != null)
+                            ChristmasAudio.Instance.PlayPickup();
+                    }
+                    else
+                    {
+                        float u = Mathf.Clamp01(_spinElapsed / lockTime);
+                        // Smooth ease-out with slight mechanical overshoot near lock-in
+                        float eased = 1f - Mathf.Pow(1f - u, 3f);
+                        if (u > 0.82f)
                         {
-                            _reelLocked[i] = true;
-                            SetReelDisplay(i, _finalSymbols[i]);
-                            _reelIcons[i].transform.localScale = Vector3.one * 1.16f;
-                            if (ChristmasAudio.Instance != null)
-                                ChristmasAudio.Instance.PlayPickup();
+                            float b = (u - 0.82f) / 0.18f;
+                            eased += Mathf.Sin(b * Mathf.PI) * 0.012f;
                         }
-                        else if (tickSwap)
+                        _reelScroll[i] = Mathf.LerpUnclamped(_reelStartScroll[i], _reelTargetScroll[i], eased);
+                        UpdateReelStripVisual(i);
+
+                        int tickIdx = Mathf.FloorToInt(_reelScroll[i]);
+                        if (tickIdx != _lastTickIndex[i])
                         {
-                            SetReelDisplay(i, Random.Range(0, SlotSymbolSpriteFactory.SymbolCount));
+                            _lastTickIndex[i] = tickIdx;
+                            int sym = Mod(tickIdx, SlotSymbolSpriteFactory.SymbolCount);
+                            SetReelLabel(i, sym);
                         }
                     }
-
-                    _reelIcons[i].transform.localScale = Vector3.Lerp(_reelIcons[i].transform.localScale, Vector3.one, Time.unscaledDeltaTime * 10f);
                 }
 
                 if (_reelLocked[0] && _reelLocked[1] && _reelLocked[2])
@@ -194,13 +218,22 @@ namespace ChristmasTree.Economy
             _finalSymbols[2] = r2;
             _pendingPayout = payout;
             _pendingResult = resultText;
-            _reelLocked[0] = false;
-            _reelLocked[1] = false;
-            _reelLocked[2] = false;
             _spinElapsed = 0f;
-            _nextTickTime = 0f;
             _winFlashUntil = 0f;
             _animating = true;
+
+            int[] extraLoops = { 18, 28, 38 };
+            for (int i = 0; i < 3; i++)
+            {
+                _reelLocked[i] = false;
+                _reelStartScroll[i] = _reelScroll[i];
+                int baseInt = Mathf.FloorToInt(_reelScroll[i]);
+                int targetInt = baseInt + extraLoops[i];
+                int curMod = Mod(targetInt, SlotSymbolSpriteFactory.SymbolCount);
+                int delta = Mod(_finalSymbols[i] - curMod, SlotSymbolSpriteFactory.SymbolCount);
+                _reelTargetScroll[i] = targetInt + delta;
+                _lastTickIndex[i] = baseInt;
+            }
 
             if (_statusText != null)
             {
@@ -217,7 +250,9 @@ namespace ChristmasTree.Economy
             for (int i = 0; i < 3; i++)
             {
                 _reelLocked[i] = true;
-                SetReelDisplay(i, _finalSymbols[i]);
+                _reelScroll[i] = _reelTargetScroll[i];
+                UpdateReelStripVisual(i);
+                SetReelLabel(i, _finalSymbols[i]);
             }
 
             if (_statusText != null)
@@ -281,12 +316,41 @@ namespace ChristmasTree.Economy
                 _spinButtonLabel.text = spinning ? "SPINNING..." : $"SPIN  ({cost} PMC)";
         }
 
-        private void SetReelDisplay(int reelIndex, int symbolIndex)
+        private void UpdateReelStripVisual(int reelIndex)
         {
-            if (_reelIcons[reelIndex] != null)
-                _reelIcons[reelIndex].sprite = SlotSymbolSpriteFactory.GetSymbolSprite(symbolIndex);
+            float scroll = _reelScroll[reelIndex];
+            int centerIdx = Mathf.FloorToInt(scroll);
+            float frac = scroll - centerIdx;
+
+            for (int c = 0; c < ReelCells; c++)
+            {
+                int offsetFromCenter = c - 1; // -1 (below), 0 (center), +1 (above), +2 (top buffer)
+                int symIdx = Mod(centerIdx + offsetFromCenter, SlotSymbolSpriteFactory.SymbolCount);
+                float yPos = (offsetFromCenter - frac) * CellHeight;
+
+                if (_reelCellRts[reelIndex, c] != null)
+                    _reelCellRts[reelIndex, c].anchoredPosition = new Vector2(0f, yPos);
+
+                if (_reelCellIcons[reelIndex, c] != null)
+                {
+                    _reelCellIcons[reelIndex, c].sprite = SlotSymbolSpriteFactory.GetSymbolSprite(symIdx);
+                    float distFromCenter = Mathf.Abs(offsetFromCenter - frac);
+                    float alpha = Mathf.Lerp(1f, 0.35f, Mathf.Clamp01(distFromCenter));
+                    _reelCellIcons[reelIndex, c].color = new Color(1f, 1f, 1f, alpha);
+                }
+            }
+        }
+
+        private void SetReelLabel(int reelIndex, int symbolIndex)
+        {
             if (_reelLabels[reelIndex] != null && symbolIndex >= 0 && symbolIndex < DigitalSlotMachineController.SymbolNames.Length)
                 _reelLabels[reelIndex].text = DigitalSlotMachineController.SymbolNames[symbolIndex];
+        }
+
+        private static int Mod(int x, int m)
+        {
+            int r = x % m;
+            return r < 0 ? r + m : r;
         }
 
         private void BuildUiIfNeeded()
@@ -299,11 +363,9 @@ namespace ChristmasTree.Economy
             if (placeholder != null)
                 placeholder.gameObject.SetActive(false);
 
-            // Root dark cabinet background
             var rootPanel = CreatePanel("SlotCabinetRoot", transform, CabinetBg);
             StretchFull(rootPanel.rectTransform, 0f, 0f, 0f, 0f);
 
-            // Top bar: "Spinning as: (name)" + Balance
             var topBar = CreatePanel("TopBar", rootPanel.transform, HeaderBg);
             SetAnchoredRect(topBar.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -110f), new Vector2(0f, 0f));
 
@@ -313,19 +375,13 @@ namespace ChristmasTree.Economy
             _balanceText = CreateText("BalanceText", topBar.transform, "Balance: -- PMC", 42, FontStyles.Bold, TextAlignmentOptions.Right, GoldAccent);
             SetAnchoredRect(_balanceText.rectTransform, new Vector2(0.62f, 0f), new Vector2(1f, 1f), new Vector2(10f, 8f), new Vector2(-36f, -8f));
 
-            // Title
             var title = CreateText("TitleText", rootPanel.transform, "NORTH POLE SLOTS", 54, FontStyles.Bold, TextAlignmentOptions.Center, GoldAccent);
             SetAnchoredRect(title.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(40f, -195f), new Vector2(-40f, -120f));
 
-            // 3 Reels container
             var reelsContainer = new GameObject("Reels", typeof(RectTransform));
             reelsContainer.transform.SetParent(rootPanel.transform, false);
             var reelsRt = reelsContainer.GetComponent<RectTransform>();
             SetAnchoredRect(reelsRt, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-570f, -135f), new Vector2(570f, 225f));
-
-            // Payline bar behind reels
-            var payline = CreatePanel("Payline", reelsContainer.transform, new Color(0.95f, 0.20f, 0.22f, 0.75f));
-            SetAnchoredRect(payline.rectTransform, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-18f, -5f), new Vector2(18f, 5f));
 
             float[] reelX = { -380f, 0f, 380f };
             for (int i = 0; i < 3; i++)
@@ -334,21 +390,46 @@ namespace ChristmasTree.Economy
                 SetAnchoredRect(frame.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(reelX[i] - 165f, -170f), new Vector2(reelX[i] + 165f, 170f));
                 _reelFrames[i] = frame;
 
-                var iconGo = new GameObject("Icon", typeof(RectTransform), typeof(Image));
-                iconGo.transform.SetParent(frame.transform, false);
-                var iconImg = iconGo.GetComponent<Image>();
-                iconImg.preserveAspect = true;
-                SetAnchoredRect(iconImg.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-120f, -95f), new Vector2(120f, 145f));
-                _reelIcons[i] = iconImg;
+                // Masked drum window
+                var drumWindow = new GameObject("DrumWindow", typeof(RectTransform), typeof(RectMask2D));
+                drumWindow.transform.SetParent(frame.transform, false);
+                var dwRt = drumWindow.GetComponent<RectTransform>();
+                StretchFull(dwRt, 10f, 52f, 10f, 10f);
+
+                for (int c = 0; c < ReelCells; c++)
+                {
+                    var cellGo = new GameObject($"Cell_{c}", typeof(RectTransform), typeof(Image));
+                    cellGo.transform.SetParent(drumWindow.transform, false);
+                    var cellImg = cellGo.GetComponent<Image>();
+                    cellImg.preserveAspect = true;
+                    cellImg.raycastTarget = false;
+                    var cellRt = cellGo.GetComponent<RectTransform>();
+                    cellRt.anchorMin = new Vector2(0.5f, 0.5f);
+                    cellRt.anchorMax = new Vector2(0.5f, 0.5f);
+                    cellRt.sizeDelta = new Vector2(180f, 180f);
+                    _reelCellIcons[i, c] = cellImg;
+                    _reelCellRts[i, c] = cellRt;
+                }
+
+                // Top & bottom drum shadow bars
+                var topShadow = CreatePanel("TopShadow", drumWindow.transform, new Color(0.04f, 0.06f, 0.09f, 0.65f));
+                SetAnchoredRect(topShadow.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -42f), new Vector2(0f, 0f));
+
+                var botShadow = CreatePanel("BotShadow", drumWindow.transform, new Color(0.04f, 0.06f, 0.09f, 0.65f));
+                SetAnchoredRect(botShadow.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 0f), new Vector2(0f, 42f));
 
                 var lbl = CreateText("Label", frame.transform, "Symbol", 28, FontStyles.Bold, TextAlignmentOptions.Center, new Color(0.85f, 0.90f, 0.96f, 1f));
-                SetAnchoredRect(lbl.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(10f, 12f), new Vector2(-10f, 54f));
+                SetAnchoredRect(lbl.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(10f, 8f), new Vector2(-10f, 48f));
                 _reelLabels[i] = lbl;
 
-                SetReelDisplay(i, _finalSymbols[i]);
+                UpdateReelStripVisual(i);
+                SetReelLabel(i, _finalSymbols[i]);
             }
 
-            // Payout legend strip
+            // Payline bar across reels
+            var payline = CreatePanel("Payline", reelsContainer.transform, new Color(0.95f, 0.20f, 0.22f, 0.78f));
+            SetAnchoredRect(payline.rectTransform, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-18f, 14f), new Vector2(18f, 22f));
+
             var legendGo = new GameObject("PayoutStrip", typeof(RectTransform));
             legendGo.transform.SetParent(rootPanel.transform, false);
             var legendRt = legendGo.GetComponent<RectTransform>();
@@ -372,11 +453,9 @@ namespace ChristmasTree.Economy
                 SetAnchoredRect(txt.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(72f, 4f), new Vector2(-8f, -4f));
             }
 
-            // Status text
             _statusText = CreateText("StatusText", rootPanel.transform, "Scan your badge, then press SPIN!", 38, FontStyles.Bold, TextAlignmentOptions.Center, new Color(0.85f, 0.90f, 0.96f, 1f));
             SetAnchoredRect(_statusText.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(40f, 185f), new Vector2(-40f, 250f));
 
-            // SPIN button with ShopButtonInteractable for 3D raycast clicks
             var btnGo = new GameObject("SpinButton", typeof(RectTransform), typeof(Image), typeof(Button), typeof(ShopButtonInteractable));
             btnGo.transform.SetParent(rootPanel.transform, false);
             _spinButtonImage = btnGo.GetComponent<Image>();

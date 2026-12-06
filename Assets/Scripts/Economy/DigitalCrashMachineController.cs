@@ -51,7 +51,7 @@ namespace ChristmasTree.Economy
         private float _countdownTimer;
 
         public event Action<int, string> OnRoundStarted;
-        public event Action<string, float, int> OnPlayerCashedOut;
+        public event Action<string, float, int, int> OnPlayerCashedOut;
         public event Action<float, bool, string, int> OnRoundCrashed;
         public event Action<string> OnStatusMessage;
         public event Action<int> OnBetChanged;
@@ -109,7 +109,7 @@ namespace ChristmasTree.Economy
                         if (currency != null)
                             currency.AddCurrency(_activeCustomerId, jackpot);
                         _cashedOut = true;
-                        BroadcastCashOut(_activeCustomerName, maxMultiplier, jackpot);
+                        BroadcastCashOut(_activeCustomerName, maxMultiplier, jackpot, _activeBet);
                     }
 
                     TriggerCrashAuthority(_crashPoint);
@@ -235,7 +235,7 @@ namespace ChristmasTree.Economy
                 currency.AddCurrency(_activeCustomerId, payout);
 
             _cashedOut = true;
-            BroadcastCashOut(_activeCustomerName, mult, payout);
+            BroadcastCashOut(_activeCustomerName, mult, payout, _activeBet);
         }
 
         private void TriggerCrashAuthority(float crashMult)
@@ -259,12 +259,12 @@ namespace ChristmasTree.Economy
                 OnRoundCrashed?.Invoke(crashMult, cashedOut, playerName, bet);
         }
 
-        private void BroadcastCashOut(string playerName, float mult, int payout)
+        private void BroadcastCashOut(string playerName, float mult, int payout, int bet)
         {
             if (IsSpawned)
-                CashOutObserversRpc(playerName, mult, payout);
+                CashOutObserversRpc(playerName, mult, payout, bet);
             else
-                OnPlayerCashedOut?.Invoke(playerName, mult, payout);
+                OnPlayerCashedOut?.Invoke(playerName, mult, payout, bet);
         }
 
         private void BroadcastStatus(string message)
@@ -285,10 +285,10 @@ namespace ChristmasTree.Economy
         }
 
         [ObserversRpc]
-        private void CashOutObserversRpc(string playerName, float mult, int payout)
+        private void CashOutObserversRpc(string playerName, float mult, int payout, int bet)
         {
             _cashedOut = true;
-            OnPlayerCashedOut?.Invoke(playerName, mult, payout);
+            OnPlayerCashedOut?.Invoke(playerName, mult, payout, bet);
         }
 
         [ObserversRpc]

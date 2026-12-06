@@ -17,11 +17,13 @@ namespace ChristmasTree.UI
         [SerializeField] private CanvasGroup mainScreen;
         [SerializeField] private CanvasGroup playScreen;
         [SerializeField] private CanvasGroup optionsScreen;
+        [SerializeField] private CanvasGroup creditsScreen;
         [SerializeField] private CanvasGroup quitPopup;
 
         [Header("Main Screen Buttons")]
         [SerializeField] private Button beginButton;
         [SerializeField] private Button optionsButton;
+        [SerializeField] private Button creditsButton;
         [SerializeField] private Button quitButton;
 
         [Header("Play Screen")]
@@ -41,6 +43,9 @@ namespace ChristmasTree.UI
         [SerializeField] private Button vsyncButton;
         [SerializeField] private Button optionsBackButton;
 
+        [Header("Credits Screen")]
+        [SerializeField] private Button creditsBackButton;
+
         [Header("Quit Confirmation Popup")]
         [SerializeField] private Button confirmQuitButton;
         [SerializeField] private Button cancelQuitButton;
@@ -51,6 +56,8 @@ namespace ChristmasTree.UI
 
         [Header("Scene Transition")]
         [SerializeField] private string gameplaySceneName = "ChristmasTreePrototype";
+
+        private const string GameTitle = "Operation Evergreen";
 
         private const string PrefVolume = "Menu_Volume";
         private const string PrefSens = "Menu_MouseSens";
@@ -70,12 +77,16 @@ namespace ChristmasTree.UI
                 playScreen = transform.Find("PlayScreen")?.GetComponent<CanvasGroup>();
             if (optionsScreen == null)
                 optionsScreen = transform.Find("OptionsScreen")?.GetComponent<CanvasGroup>();
+            if (creditsScreen == null)
+                creditsScreen = transform.Find("CreditsScreen")?.GetComponent<CanvasGroup>();
             if (quitPopup == null)
                 quitPopup = transform.Find("QuitConfirmPopup")?.GetComponent<CanvasGroup>();
 
             WireButtons();
             LoadSavedOptions();
-            SetScreenImmediate(mainScreen, "ChristmasTree");
+            SetScreenImmediate(mainScreen, GameTitle);
+            if (beginButton != null)
+                beginButton.Select();
         }
 
         private void Update()
@@ -92,7 +103,9 @@ namespace ChristmasTree.UI
             if (beginButton != null)
                 beginButton.onClick.AddListener(() => TransitionTo(playScreen, "Play"));
             if (optionsButton != null)
-                optionsButton.onClick.AddListener(() => TransitionTo(optionsScreen, "Options"));
+                optionsButton.onClick.AddListener(() => TransitionTo(optionsScreen, "Settings"));
+            if (creditsButton != null)
+                creditsButton.onClick.AddListener(() => TransitionTo(creditsScreen, "Credits"));
             if (quitButton != null)
                 quitButton.onClick.AddListener(OpenQuitPopup);
 
@@ -103,7 +116,7 @@ namespace ChristmasTree.UI
             if (joinButton != null)
                 joinButton.onClick.AddListener(HandleJoinClicked);
             if (playBackButton != null)
-                playBackButton.onClick.AddListener(() => TransitionTo(mainScreen, "ChristmasTree"));
+                playBackButton.onClick.AddListener(() => TransitionTo(mainScreen, GameTitle));
 
             if (volumeSlider != null)
                 volumeSlider.onValueChanged.AddListener(ApplyVolume);
@@ -116,17 +129,19 @@ namespace ChristmasTree.UI
             if (vsyncButton != null)
                 vsyncButton.onClick.AddListener(ToggleVSync);
             if (optionsBackButton != null)
-                optionsBackButton.onClick.AddListener(() => TransitionTo(mainScreen, "ChristmasTree"));
+                optionsBackButton.onClick.AddListener(() => TransitionTo(mainScreen, GameTitle));
+            if (creditsBackButton != null)
+                creditsBackButton.onClick.AddListener(() => TransitionTo(mainScreen, GameTitle));
 
             if (confirmQuitButton != null)
                 confirmQuitButton.onClick.AddListener(QuitGame);
             if (cancelQuitButton != null)
-                cancelQuitButton.onClick.AddListener(() => TransitionTo(mainScreen, "ChristmasTree"));
+                cancelQuitButton.onClick.AddListener(() => TransitionTo(mainScreen, GameTitle));
         }
 
-        public void ShowMainScreen() => TransitionTo(mainScreen, "ChristmasTree");
+        public void ShowMainScreen() => TransitionTo(mainScreen, GameTitle);
         public void ShowPlayScreen() => TransitionTo(playScreen, "Play");
-        public void ShowOptionsScreen() => TransitionTo(optionsScreen, "Options");
+        public void ShowOptionsScreen() => TransitionTo(optionsScreen, "Settings");
 
         public void OpenQuitPopup()
         {
@@ -151,6 +166,7 @@ namespace ChristmasTree.UI
                 if (mainScreen != null && mainScreen != _activeScreen && mainScreen != target) SetGroupState(mainScreen, false);
                 if (playScreen != null && playScreen != _activeScreen && playScreen != target) SetGroupState(playScreen, false);
                 if (optionsScreen != null && optionsScreen != _activeScreen && optionsScreen != target) SetGroupState(optionsScreen, false);
+                if (creditsScreen != null && creditsScreen != _activeScreen && creditsScreen != target) SetGroupState(creditsScreen, false);
                 if (quitPopup != null && quitPopup != _activeScreen && quitPopup != target) SetGroupState(quitPopup, false);
             }
             _transitionRoutine = StartCoroutine(TransitionRoutine(_activeScreen, target, headerTitle, heavyFrost));
@@ -161,6 +177,7 @@ namespace ChristmasTree.UI
             SetGroupState(mainScreen, mainScreen == target);
             SetGroupState(playScreen, playScreen == target);
             SetGroupState(optionsScreen, optionsScreen == target);
+            SetGroupState(creditsScreen, creditsScreen == target);
             SetGroupState(quitPopup, quitPopup == target);
             _activeScreen = target;
             if (headerTitleText != null)
@@ -202,6 +219,7 @@ namespace ChristmasTree.UI
             if (mainScreen != null && mainScreen != to) SetGroupState(mainScreen, false);
             if (playScreen != null && playScreen != to) SetGroupState(playScreen, false);
             if (optionsScreen != null && optionsScreen != to) SetGroupState(optionsScreen, false);
+            if (creditsScreen != null && creditsScreen != to) SetGroupState(creditsScreen, false);
             if (quitPopup != null && quitPopup != to) SetGroupState(quitPopup, false);
 
             _activeScreen = to;

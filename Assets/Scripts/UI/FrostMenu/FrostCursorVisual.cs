@@ -25,6 +25,8 @@ namespace ChristmasTree.UI.FrostMenu
                 glowImage = GetComponent<Image>();
 
             EnsureGlowSprite();
+            if (glowImage != null)
+                glowImage.enabled = false;
         }
 
         private void OnDisable()
@@ -43,31 +45,16 @@ namespace ChristmasTree.UI.FrostMenu
 
         public void SetOsCursorHidden(bool hidden)
         {
-            if (_osCursorHidden == hidden)
-                return;
-            _osCursorHidden = hidden;
-            Cursor.visible = !hidden;
+            _osCursorHidden = false;
+            if (Cursor.lockState != CursorLockMode.Locked)
+                Cursor.visible = true;
         }
 
         public void UpdateCursor(Vector2 screenPos, bool active, bool isWiping, bool overRevealedButton, float dt)
         {
-            if (cursorRect == null || glowImage == null)
-                return;
-
-            glowImage.enabled = active;
-            SetOsCursorHidden(active);
-
-            if (!active)
-                return;
-
-            cursorRect.position = screenPos;
-
-            float targetSize = isWiping ? wipingSize : idleSize;
-            float curSize = Mathf.Lerp(cursorRect.sizeDelta.x, targetSize, Mathf.Clamp01(dt * 16f));
-            cursorRect.sizeDelta = new Vector2(curSize, curSize);
-
-            Color targetColor = isWiping ? wipingColor : (overRevealedButton ? hoverButtonColor : idleColor);
-            glowImage.color = Color.Lerp(glowImage.color, targetColor, Mathf.Clamp01(dt * 14f));
+            if (glowImage != null)
+                glowImage.enabled = false;
+            SetOsCursorHidden(false);
         }
 
         private void EnsureGlowSprite()

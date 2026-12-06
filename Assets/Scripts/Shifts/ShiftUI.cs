@@ -1,3 +1,4 @@
+using ChristmasTree.UI;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -98,7 +99,7 @@ namespace ChristmasTree.Shifts
             {
                 case ShiftPhase.Working:
                     _phaseText.text = "WORKING SHIFT";
-                    _phaseText.color = new Color(0.75f, 0.92f, 1f, 1f);
+                    _phaseText.color = EvergreenUITheme.Rail;
                     break;
                 case ShiftPhase.BedtimeWarning:
                     _phaseText.text = $"BEDTIME IN {sm.FormattedCountdown}";
@@ -254,11 +255,14 @@ namespace ChristmasTree.Shifts
             clockRt.anchorMax = new Vector2(0.5f, 1f);
             clockRt.pivot = new Vector2(0.5f, 1f);
             clockRt.anchoredPosition = new Vector2(0f, -14f);
-            clockRt.sizeDelta = new Vector2(300f, 52f);
-            clockPanel.GetComponent<Image>().color = new Color(0.06f, 0.09f, 0.14f, 0.85f);
+            clockRt.sizeDelta = new Vector2(300f, 54f);
+            EvergreenUITheme.StyleWoodPanel(clockPanel.GetComponent<Image>());
+            EvergreenUITheme.AddTopAccentRail(clockPanel.transform);
 
-            _clockText = CreateText(clockPanel.transform, font, "SHIFT 1   |   12:00 AM", 15, FontStyle.Bold, Color.white, TextAnchor.MiddleCenter, new Vector2(0f, 10f), new Vector2(280f, 24f));
-            _phaseText = CreateText(clockPanel.transform, font, "WORKING SHIFT", 11, FontStyle.Bold, new Color(0.75f, 0.92f, 1f, 1f), TextAnchor.MiddleCenter, new Vector2(0f, -12f), new Vector2(280f, 18f));
+            _clockText = CreateText(clockPanel.transform, font, "SHIFT 1   |   12:00 AM", 15, FontStyle.Bold, EvergreenUITheme.LabelActive, TextAnchor.MiddleCenter, new Vector2(0f, 10f), new Vector2(280f, 24f));
+            _phaseText = CreateText(clockPanel.transform, font, "WORKING SHIFT", 11, FontStyle.Bold, EvergreenUITheme.Rail, TextAnchor.MiddleCenter, new Vector2(0f, -12f), new Vector2(280f, 18f));
+            EvergreenUITheme.StyleText(_clockText, EvergreenUITheme.LabelActive);
+            EvergreenUITheme.StyleText(_phaseText, EvergreenUITheme.Rail);
 
             _bannerPanel = new GameObject("ShiftBannerPanel", typeof(RectTransform), typeof(Image));
             _bannerPanel.transform.SetParent(transform, false);
@@ -268,9 +272,12 @@ namespace ChristmasTree.Shifts
             banRt.pivot = new Vector2(0.5f, 1f);
             banRt.anchoredPosition = new Vector2(0f, -74f);
             banRt.sizeDelta = new Vector2(560f, 68f);
-            _bannerPanel.GetComponent<Image>().color = new Color(0.08f, 0.06f, 0.10f, 0.88f);
-            _bannerTitleText = CreateText(_bannerPanel.transform, font, "SHIFT OVER! GET SOME SLEEP!", 18, FontStyle.Bold, new Color(1f, 0.82f, 0.25f, 1f), TextAnchor.MiddleCenter, new Vector2(0f, 12f), new Vector2(540f, 28f));
-            _bannerSubText = CreateText(_bannerPanel.transform, font, "BEDTIME IN 00:30", 13, FontStyle.Normal, Color.white, TextAnchor.MiddleCenter, new Vector2(0f, -14f), new Vector2(540f, 22f));
+            EvergreenUITheme.StyleWoodPanel(_bannerPanel.GetComponent<Image>());
+            EvergreenUITheme.AddTopAccentRail(_bannerPanel.transform);
+            _bannerTitleText = CreateText(_bannerPanel.transform, font, "SHIFT OVER! GET SOME SLEEP!", 18, FontStyle.Bold, EvergreenUITheme.Gold, TextAnchor.MiddleCenter, new Vector2(0f, 12f), new Vector2(540f, 28f));
+            _bannerSubText = CreateText(_bannerPanel.transform, font, "BEDTIME IN 00:30", 13, FontStyle.Normal, EvergreenUITheme.Cream, TextAnchor.MiddleCenter, new Vector2(0f, -14f), new Vector2(540f, 22f));
+            EvergreenUITheme.StyleText(_bannerTitleText, EvergreenUITheme.Gold);
+            EvergreenUITheme.StyleText(_bannerSubText, EvergreenUITheme.Cream);
             _bannerPanel.SetActive(false);
 
             var fatPanel = new GameObject("FatiguePanel", typeof(RectTransform), typeof(Image));
@@ -280,10 +287,12 @@ namespace ChristmasTree.Shifts
             fatRt.anchorMax = new Vector2(0f, 0f);
             fatRt.pivot = new Vector2(0f, 0f);
             fatRt.anchoredPosition = new Vector2(18f, 18f);
-            fatRt.sizeDelta = new Vector2(260f, 50f);
-            fatPanel.GetComponent<Image>().color = new Color(0.06f, 0.09f, 0.14f, 0.85f);
+            fatRt.sizeDelta = new Vector2(268f, 52f);
+            EvergreenUITheme.StyleWoodPanel(fatPanel.GetComponent<Image>());
+            EvergreenUITheme.AddTopAccentRail(fatPanel.transform);
 
-            _fatigueText = CreateText(fatPanel.transform, font, "FATIGUE: 0% (Well Rested)", 12, FontStyle.Bold, Color.white, TextAnchor.MiddleLeft, new Vector2(0f, 11f), new Vector2(236f, 20f));
+            _fatigueText = CreateText(fatPanel.transform, font, "FATIGUE: 0% (Well Rested)", 12, FontStyle.Bold, EvergreenUITheme.LabelActive, TextAnchor.MiddleLeft, new Vector2(0f, 11f), new Vector2(240f, 20f));
+            EvergreenUITheme.StyleText(_fatigueText, EvergreenUITheme.LabelActive);
 
             var barBg = new GameObject("FatigueBarBg", typeof(RectTransform), typeof(Image));
             barBg.transform.SetParent(fatPanel.transform, false);
@@ -291,8 +300,8 @@ namespace ChristmasTree.Shifts
             bgRt.anchorMin = new Vector2(0.5f, 0.5f);
             bgRt.anchorMax = new Vector2(0.5f, 0.5f);
             bgRt.anchoredPosition = new Vector2(0f, -10f);
-            bgRt.sizeDelta = new Vector2(236f, 12f);
-            barBg.GetComponent<Image>().color = new Color(0.18f, 0.20f, 0.25f, 1f);
+            bgRt.sizeDelta = new Vector2(240f, 12f);
+            barBg.GetComponent<Image>().color = EvergreenUITheme.InputBg;
 
             var barFillGo = new GameObject("FatigueBarFill", typeof(RectTransform), typeof(Image));
             barFillGo.transform.SetParent(barBg.transform, false);

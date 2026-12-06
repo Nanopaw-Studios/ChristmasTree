@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using ChristmasTree.Nursery;
+using ChristmasTree.UI;
 using FishNet;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -144,6 +145,52 @@ namespace ChristmasTree
                 finaleBannerGroup.alpha = 0f;
 
             StyleCompactPrompt();
+            ApplyEvergreenTheme();
+        }
+
+        private void ApplyEvergreenTheme()
+        {
+            if (promptBox != null)
+            {
+                EvergreenUITheme.StyleWoodPanel(promptBox.GetComponent<Image>());
+                EvergreenUITheme.StyleText(promptText, EvergreenUITheme.LabelActive);
+            }
+            if (holdBarRoot != null)
+            {
+                EvergreenUITheme.StyleWoodPanel(holdBarRoot.GetComponent<Image>(), EvergreenUITheme.WoodDarkFallback, false);
+                if (holdBarFill != null)
+                    holdBarFill.color = EvergreenUITheme.Gold;
+            }
+            if (toastRoot != null)
+            {
+                EvergreenUITheme.StyleWoodPanel(toastRoot.GetComponent<Image>());
+                EvergreenUITheme.StyleText(toastText, EvergreenUITheme.Gold);
+            }
+            if (finaleBannerGroup != null)
+            {
+                EvergreenUITheme.StyleWoodPanel(finaleBannerGroup.GetComponent<Image>());
+                EvergreenUITheme.AddTopAccentRail(finaleBannerGroup.transform);
+                var ft = finaleBannerGroup.GetComponentInChildren<Text>(true);
+                EvergreenUITheme.StyleText(ft, EvergreenUITheme.Gold);
+            }
+            if (pausePanel != null)
+            {
+                EvergreenUITheme.StyleWoodPanel(pausePanel.GetComponent<Image>());
+                EvergreenUITheme.AddTopAccentRail(pausePanel.transform);
+                var pTitle = pausePanel.transform.Find("PauseTitle")?.GetComponent<Text>();
+                EvergreenUITheme.StyleText(pTitle, EvergreenUITheme.LabelActive);
+                EvergreenUITheme.StyleSlider(sensitivitySlider);
+                EvergreenUITheme.StyleSlider(volumeSlider);
+                EvergreenUITheme.StyleWoodButton(resumeButton, EvergreenUITheme.WoodGreenTint);
+                EvergreenUITheme.StyleWoodButton(resetButton, EvergreenUITheme.WoodButtonTint);
+                EvergreenUITheme.StyleWoodButton(quitButton, EvergreenUITheme.WoodCrimsonTint);
+            }
+            var hintTf = transform.Find("ControlsHint");
+            if (hintTf != null)
+            {
+                EvergreenUITheme.StyleWoodPanel(hintTf.GetComponent<Image>());
+                EvergreenUITheme.StyleText(hintTf.GetComponentInChildren<Text>(true), EvergreenUITheme.Cream);
+            }
         }
 
         private void StyleCompactPrompt()

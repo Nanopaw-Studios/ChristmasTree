@@ -14,11 +14,13 @@ namespace ChristmasTree.UI.FrostMenu
             public Graphic TargetGraphic;
             public Color OriginalNormalColor;
             public float CustomThreshold;
+            public bool RequiresFrostClear;
             public bool IsRevealed;
             public bool HookedClick;
         }
 
         [Header("Threshold")]
+        [SerializeField] private bool gateConfirmationButtonsOnly = true;
         [Range(0.05f, 0.90f)] [SerializeField] private float clearThreshold = 0.38f;
         [SerializeField] private Color revealedHighlightTint = new Color(0.84f, 0.96f, 1.0f, 1.0f);
 
@@ -44,8 +46,22 @@ namespace ChristmasTree.UI.FrostMenu
             {
                 TrackedButton tb = _tracked[i];
                 if (tb.Button != null && tb.Rect != null && tb.Button.gameObject.activeInHierarchy)
-                    results.Add(tb.Rect);
+                {
+                    if (!gateConfirmationButtonsOnly || tb.RequiresFrostClear)
+                        results.Add(tb.Rect);
+                }
             }
+        }
+
+        public bool HasActiveGatedButtons()
+        {
+            for (int i = 0; i < _tracked.Count; i++)
+            {
+                TrackedButton tb = _tracked[i];
+                if (tb.Button != null && tb.Button.gameObject.activeInHierarchy && tb.RequiresFrostClear && !tb.IsRevealed)
+                    return true;
+            }
+            return false;
         }
 
         public void Initialize(Canvas targetMenuCanvas)
@@ -89,6 +105,7 @@ namespace ChristmasTree.UI.FrostMenu
                     continue;
 
                 _seenButtons.Add(btn);
+                bool requiresGate = !gateConfirmationButtonsOnly;
                 var tb = new TrackedButton
                 {
                     Button = btn,
@@ -96,11 +113,12 @@ namespace ChristmasTree.UI.FrostMenu
                     TargetGraphic = btn.targetGraphic,
                     OriginalNormalColor = btn.colors.normalColor,
                     CustomThreshold = -1f,
-                    IsRevealed = false,
+                    RequiresFrostClear = requiresGate,
+                    IsRevealed = !requiresGate,
                     HookedClick = false
                 };
 
-                btn.interactable = false;
+                btn.interactable = !requiresGate;
                 HookButtonClick(tb);
                 _tracked.Add(tb);
                 OnButtonDiscovered?.Invoke(tb.Rect);
@@ -132,6 +150,7 @@ namespace ChristmasTree.UI.FrostMenu
             {
                 if (_tracked[i].Button == btn)
                 {
+                    _tracked[i].RequiresFrostClear = true;
                     _tracked[i].CustomThreshold = Mathf.Clamp(customThreshold, 0.05f, 0.95f);
                     _tracked[i].IsRevealed = false;
                     btn.interactable = false;
@@ -146,8 +165,9 @@ namespace ChristmasTree.UI.FrostMenu
             {
                 if (_tracked[i].Button == null)
                     continue;
-                _tracked[i].IsRevealed = false;
-                _tracked[i].Button.interactable = false;
+                bool requiresGate = !gateConfirmationButtonsOnly || _tracked[i].RequiresFrostClear;
+                _tracked[i].IsRevealed = !requiresGate;
+                _tracked[i].Button.interactable = !requiresGate;
             }
         }
 
@@ -173,6 +193,13 @@ namespace ChristmasTree.UI.FrostMenu
                 if (tb.Button == null || tb.Rect == null || !tb.Button.gameObject.activeInHierarchy)
                     continue;
 
+                if (gateConfirmationButtonsOnly && !tb.RequiresFrostClear)
+                {
+                    if (!tb.IsRevealed) tb.IsRevealed = true;
+                    if (!tb.Button.interactable) tb.Button.interactable = true;
+                    continue;
+                }
+
                 float cleared = mask.GetRectClearRatio(tb.Rect, _uiCamera);
                 float threshold = tb.CustomThreshold > 0f ? tb.CustomThreshold : clearThreshold;
                 bool shouldReveal = cleared >= threshold;
@@ -182,9 +209,12 @@ namespace ChristmasTree.UI.FrostMenu
                     tb.IsRevealed = shouldReveal;
                     tb.Button.interactable = shouldReveal;
 
-                    var colors = tb.Button.colors;
-                    colors.normalColor = shouldReveal ? revealedHighlightTint : tb.OriginalNormalColor;
-                    tb.Button.colors = colors;
+                    if (tb.Button.GetComponent<MenuButtonFX>() == null)
+                    {
+                        var colors = tb.Button.colors;
+                        colors.normalColor = shouldReveal ? revealedHighlightTint : tb.OriginalNormalColor;
+                        tb.Button.colors = colors;
+                    }
 
                     if (shouldReveal)
                     {

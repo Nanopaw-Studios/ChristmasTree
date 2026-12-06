@@ -17,10 +17,10 @@ namespace ChristmasTree.UI.FrostMenu
         [SerializeField] private FrostMenuButtonGate buttonGate;
 
         [Header("Frost Material Settings")]
-        [Range(0.2f, 1.0f)] [SerializeField] private float frostOpacity = 0.78f;
-        [Range(0f, 1f)] [SerializeField] private float edgeRoughness = 0.34f;
-        [Range(0f, 1f)] [SerializeField] private float condensationStrength = 0.42f;
-        [Range(0f, 1.5f)] [SerializeField] private float cursorGlowIntensity = 0.48f;
+        [Range(0.02f, 1.0f)] [SerializeField] private float frostOpacity = 0.08f;
+        [Range(0f, 1f)] [SerializeField] private float edgeRoughness = 0.25f;
+        [Range(0f, 1f)] [SerializeField] private float condensationStrength = 0.06f;
+        [Range(0f, 1.5f)] [SerializeField] private float cursorGlowIntensity = 0f;
         [Range(0.02f, 0.25f)] [SerializeField] private float cursorGlowRadius = 0.085f;
         [SerializeField] private float crackEffectDuration = 0.35f;
         [SerializeField] private CanvasGroup wipeHintGroup;
@@ -167,7 +167,8 @@ namespace ChristmasTree.UI.FrostMenu
 
             if (wipeHintGroup != null)
             {
-                float targetAlpha = _totalClearedProgress >= 8f ? 0f : (0.72f + 0.22f * Mathf.Sin(Time.unscaledTime * 2.4f));
+                bool showHint = buttonGate != null && buttonGate.HasActiveGatedButtons();
+                float targetAlpha = showHint ? (0.72f + 0.22f * Mathf.Sin(Time.unscaledTime * 2.4f)) : 0f;
                 wipeHintGroup.alpha = Mathf.MoveTowards(wipeHintGroup.alpha, targetAlpha, dt * 1.8f);
             }
 
@@ -216,7 +217,6 @@ namespace ChristmasTree.UI.FrostMenu
             _overlayActive = active;
             if (overlayCanvas != null)
                 overlayCanvas.enabled = active;
-            cursorVisual?.SetOsCursorHidden(active);
             if (!active)
                 buttonGate?.RestoreAllButtons();
         }
@@ -248,6 +248,7 @@ namespace ChristmasTree.UI.FrostMenu
 
             maskController.EnsureInitialized();
             frostGlassImage.texture = maskController.MaskTexture;
+            frostGlassImage.color = Color.white;
             frostGlassImage.raycastTarget = false;
 
             Shader shader = Shader.Find("ChristmasTree/UI/FrozenGlassOverlay");
@@ -323,12 +324,7 @@ namespace ChristmasTree.UI.FrostMenu
 
         private void HandleRevealedButtonClicked(Vector2 screenPos)
         {
-            float sw = Mathf.Max(1f, Screen.width);
-            float sh = Mathf.Max(1f, Screen.height);
-            _crackUV = new Vector2(screenPos.x / sw, screenPos.y / sh);
-            _crackTimer = crackEffectDuration;
-            particleOverlay?.EmitCrackBurst(screenPos);
-            menuAudio?.PlayButtonCrackSelect();
+            menuAudio?.PlayHoverShimmer(0.25f);
         }
     }
 }

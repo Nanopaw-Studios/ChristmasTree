@@ -37,8 +37,16 @@ namespace ChristmasTree
         private bool _introActive = true;
         private bool _paused;
         private float _toastTimer;
+        private float _toastElapsed;
+        private float _toastDuration;
         private float _finaleBannerTarget;
         private float _checklistRefreshTimer;
+        private CanvasGroup _promptGroup;
+        private CanvasGroup _toastGroup;
+        private float _promptAlpha;
+
+        private const string PrefVolume = "Menu_Volume";
+        private const string PrefSens = "Menu_MouseSens";
 
         public bool IsIntroActive => _introActive;
         public bool IsPaused => _paused;
@@ -50,12 +58,15 @@ namespace ChristmasTree
 
             if (sensitivitySlider != null && playerController != null)
             {
+                float savedSens = PlayerPrefs.GetFloat(PrefSens, playerController.MouseSensitivity);
+                playerController.MouseSensitivity = savedSens;
                 sensitivitySlider.onValueChanged.RemoveAllListeners();
-                sensitivitySlider.value = playerController.MouseSensitivity;
+                sensitivitySlider.SetValueWithoutNotify(playerController.MouseSensitivity);
                 sensitivitySlider.onValueChanged.AddListener(v =>
                 {
                     if (playerController != null)
                         playerController.MouseSensitivity = v;
+                    PlayerPrefs.SetFloat(PrefSens, v);
                 });
             }
 
@@ -122,18 +133,48 @@ namespace ChristmasTree
 
             if (sensitivitySlider != null && playerController != null)
             {
-                sensitivitySlider.value = playerController.MouseSensitivity;
-                sensitivitySlider.onValueChanged.AddListener(v => playerController.MouseSensitivity = v);
+                float savedSens = PlayerPrefs.GetFloat(PrefSens, playerController.MouseSensitivity);
+                playerController.MouseSensitivity = savedSens;
+                sensitivitySlider.SetValueWithoutNotify(playerController.MouseSensitivity);
+                sensitivitySlider.onValueChanged.AddListener(v =>
+                {
+                    if (playerController != null)
+                        playerController.MouseSensitivity = v;
+                    PlayerPrefs.SetFloat(PrefSens, v);
+                });
             }
+
+            float savedVol = PlayerPrefs.GetFloat(PrefVolume, 0.85f);
+            AudioListener.volume = savedVol;
+            if (ChristmasAudio.Instance != null)
+                ChristmasAudio.Instance.MasterVolume = savedVol;
 
             if (volumeSlider != null)
             {
-                volumeSlider.value = 0.85f;
+                volumeSlider.SetValueWithoutNotify(savedVol);
                 volumeSlider.onValueChanged.AddListener(v =>
                 {
+                    AudioListener.volume = v;
                     if (ChristmasAudio.Instance != null)
                         ChristmasAudio.Instance.MasterVolume = v;
+                    PlayerPrefs.SetFloat(PrefVolume, v);
                 });
+            }
+
+            if (promptBox != null)
+            {
+                _promptGroup = promptBox.GetComponent<CanvasGroup>();
+                if (_promptGroup == null)
+                    _promptGroup = promptBox.AddComponent<CanvasGroup>();
+                _promptGroup.alpha = 0f;
+            }
+
+            if (toastRoot != null)
+            {
+                _toastGroup = toastRoot.GetComponent<CanvasGroup>();
+                if (_toastGroup == null)
+                    _toastGroup = toastRoot.AddComponent<CanvasGroup>();
+                _toastGroup.alpha = 0f;
             }
 
             if (pausePanel != null)
@@ -232,7 +273,11 @@ namespace ChristmasTree
                 return;
             toastText.text = message;
             toastRoot.SetActive(true);
-            _toastTimer = duration;
+            _toastDuration = Mathf.Max(0.4f, duration);
+            _toastTimer = _toastDuration;
+            _toastElapsed = 0f;
+            if (_toastGroup != null)
+                _toastGroup.alpha = 0f;
         }
 
         private void Update()
@@ -271,15 +316,23 @@ namespace ChristmasTree
                 return;
 
             bool showPrompt = !_introActive && !_paused && !BranchCuttingMinigame.IsAnyActive && !string.IsNullOrEmpty(playerGrabber.CurrentPrompt);
+            _promptAlpha = Mathf.MoveTowards(_promptAlpha, showPrompt ? 1f : 0f, Time.deltaTime * 14f);
             if (promptBox != null)
-                promptBox.SetActive(showPrompt);
+            {
+                bool active = _promptAlpha > 0.01f;
+                if (promptBox.activeSelf != active)
+                    promptBox.SetActive(active);
+                if (_promptGroup != null)
+                    _promptGroup.alpha = _promptAlpha;
+            }
             if (promptText != null && showPrompt)
             {
                 promptText.text = playerGrabber.CurrentPrompt;
                 if (promptBox != null && promptBox.TryGetComponent<RectTransform>(out RectTransform boxRt))
                 {
-                    float w = Mathf.Clamp(promptText.preferredWidth + 24f, 110f, 360f);
-                    boxRt.sizeDelta = new Vector2(w, 28f);
+                    float targetW = Mathf.Clamp(promptText.preferredWidth + 24f, 110f, 360f);
+                    float curW = Mathf.Lerp(boxRt.sizeDelta.x, targetW, Time.deltaTime * 18f);
+                    boxRt.sizeDelta = new Vector2(curW, 28f);
                 }
             }
 
@@ -293,11 +346,16 @@ namespace ChristmasTree
             {
                 bool active = playerGrabber.HasInteractTarget;
                 bool snapping = playerGrabber.IsSnapping;
-                crosshairDot.color = snapping
+                Color targetColor = snapping
                     ? new Color(1f, 0.88f, 0.25f, 1f)
                     : (active ? Color.white : new Color(1f, 1f, 1f, 0.65f));
-                float s = snapping ? 1.55f : (active ? 1.25f : 1f);
-                crosshairDot.rectTransform.localScale = new Vector3(s, s, 1f);
+                float targetScale = snapping ? 1.55f : (active ? 1.25f : 1f);
+                float t = Time.deltaTime * 16f;
+                crosshairDot.color = Color.Lerp(crosshairDot.color, targetColor, t);
+                crosshairDot.rectTransform.localScale = Vector3.Lerp(
+                    crosshairDot.rectTransform.localScale,
+                    new Vector3(targetScale, targetScale, 1f),
+                    t);
             }
         }
 
@@ -305,7 +363,14 @@ namespace ChristmasTree
         {
             if (_toastTimer > 0f)
             {
+                _toastElapsed += Time.deltaTime;
                 _toastTimer -= Time.deltaTime;
+                if (_toastGroup != null)
+                {
+                    float fadeIn = Mathf.Clamp01(_toastElapsed / 0.15f);
+                    float fadeOut = Mathf.Clamp01(_toastTimer / 0.40f);
+                    _toastGroup.alpha = Mathf.Min(fadeIn, fadeOut);
+                }
                 if (_toastTimer <= 0f && toastRoot != null)
                     toastRoot.SetActive(false);
             }

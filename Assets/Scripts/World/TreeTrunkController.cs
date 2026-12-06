@@ -39,7 +39,11 @@ namespace ChristmasTree
             if (_isUpright || trunkPivot == null)
                 return;
 
-            float eased = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(progress));
+            if (!float.IsFinite(progress))
+                progress = 0f;
+            progress = Mathf.Clamp01(progress);
+
+            float eased = Mathf.SmoothStep(0f, 1f, progress);
             trunkPivot.localRotation = Quaternion.Slerp(Quaternion.Euler(fallenEuler), Quaternion.identity, eased);
 
             if (Mathf.Abs(progress - _lastCreakProgress) >= 0.30f)

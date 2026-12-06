@@ -22,6 +22,12 @@ namespace ChristmasTree
         [SerializeField] private Vector3 firstPersonOffset = new Vector3(0f, 0.08f, 0.24f);
         [SerializeField] private Vector3 thirdPersonOffset = new Vector3(0.45f, 0.45f, -3.2f);
 
+        [Header("Camera Feel")]
+        [SerializeField] private float sprintFovBoost = 5.5f;
+        [SerializeField] private float headbobAmplitude = 0.045f;
+        [SerializeField] private float headbobFrequency = 9.5f;
+        [SerializeField] private float strafeTiltDegrees = 1.1f;
+
         private float _yaw;
         private float _pitch;
         private bool _controlsEnabled;
@@ -57,6 +63,11 @@ namespace ChristmasTree
         private bool _minigameLocked;
         private float _upgradeSpeedMultiplier = 1f;
         private float _upgradeJumpMultiplier = 1f;
+        private bool _wasGrounded = true;
+        private float _headbobPhase;
+        private float _headbobWeight;
+        private float _strafeTilt;
+        private float _landDip;
 
         public void SetUpgradeSpeedMultiplier(float multiplier) => _upgradeSpeedMultiplier = Mathf.Clamp(multiplier, 0.5f, 3.0f);
         public void SetUpgradeJumpMultiplier(float multiplier) => _upgradeJumpMultiplier = Mathf.Clamp(multiplier, 0.5f, 2.5f);
@@ -207,9 +218,12 @@ namespace ChristmasTree
 
         private void Start()
         {
+            if (PlayerPrefs.HasKey("Menu_MouseSens"))
+                mouseSensitivity = Mathf.Clamp(PlayerPrefs.GetFloat("Menu_MouseSens"), 0.04f, 0.6f);
             _cachedCam = PlayerCamera;
             if (_cachedCam != null)
                 _baseFov = _cachedCam.fieldOfView;
+            _wasGrounded = _isGrounded;
             UpdateRagdollShadowMode();
         }
 
@@ -388,9 +402,15 @@ namespace ChristmasTree
 
             if (_isGrounded)
             {
+                if (!_wasGrounded && _peakFallSpeed < -3.5f)
+                {
+                    _landDip = Mathf.Max(_landDip, Mathf.Clamp(-_peakFallSpeed * 0.012f, 0.04f, 0.22f));
+                    AddCameraShake(Mathf.Clamp(-_peakFallSpeed * 0.014f, 0.02f, 0.22f));
+                }
                 _airborneTime = 0f;
                 _peakFallSpeed = 0f;
             }
+            _wasGrounded = _isGrounded;
 
             activeRagdoll.ApplyUprightDrive(_yaw);
 
@@ -573,8 +593,27 @@ namespace ChristmasTree
             else
                 headPos = transform.position + Vector3.up * 1.35f;
 
-            cameraPivot.position = headPos + shake;
-            cameraPivot.rotation = Quaternion.Euler(_pitch, _yaw, 0f);
+            float normSpeed = NormalizedSpeed;
+            bool movingInFp = !_thirdPerson && _controlsEnabled && _isGrounded && !_isRagdolled && _moveInput.sqrMagnitude > 0.05f && normSpeed > 0.08f;
+            _headbobWeight = Mathf.Lerp(_headbobWeight, movingInFp ? 1f : 0f, Time.deltaTime * 10f);
+            if (movingInFp)
+                _headbobPhase += Time.deltaTime * headbobFrequency * Mathf.Lerp(0.75f, 1.35f, normSpeed);
+
+            Vector3 bobOffset = Vector3.zero;
+            if (_headbobWeight > 0.001f)
+            {
+                bobOffset.y = Mathf.Sin(_headbobPhase * 2f) * headbobAmplitude * _headbobWeight;
+                bobOffset.x = Mathf.Cos(_headbobPhase) * headbobAmplitude * 0.55f * _headbobWeight;
+            }
+
+            _landDip = Mathf.MoveTowards(_landDip, 0f, Time.deltaTime * 0.85f);
+            bobOffset.y -= _landDip;
+
+            float targetTilt = (!_thirdPerson && _controlsEnabled && !_isRagdolled) ? -_moveInput.x * strafeTiltDegrees : 0f;
+            _strafeTilt = Mathf.Lerp(_strafeTilt, targetTilt, Time.deltaTime * 10f);
+
+            cameraPivot.position = headPos + shake + cameraPivot.TransformDirection(bobOffset);
+            cameraPivot.rotation = Quaternion.Euler(_pitch, _yaw, _strafeTilt);
 
             if (cameraTransform != null)
             {
@@ -593,7 +632,8 @@ namespace ChristmasTree
             if (_cachedCam != null)
             {
                 float extraFov = (!_thirdPerson && _isCarrying) ? Mathf.Clamp((_heldItemRadius - 0.8f) * 2.2f, 0f, 12f) : 0f;
-                _cachedCam.fieldOfView = Mathf.Lerp(_cachedCam.fieldOfView, _baseFov + extraFov, Time.deltaTime * 8f);
+                float sprintFov = (_controlsEnabled && _sprintHeld && _moveInput.sqrMagnitude > 0.05f && !_isRagdolled) ? sprintFovBoost : 0f;
+                _cachedCam.fieldOfView = Mathf.Lerp(_cachedCam.fieldOfView, _baseFov + extraFov + sprintFov, Time.deltaTime * 8f);
             }
         }
     }

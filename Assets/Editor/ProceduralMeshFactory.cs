@@ -221,12 +221,68 @@ namespace ChristmasTree.Editor
             var tris = new List<int>();
             var uvs = new List<Vector2>();
 
-            AddConeTier(verts, tris, uvs, 0.8f, 2.9f, 1.55f, 7);
-            AddConeTier(verts, tris, uvs, 2.0f, 4.3f, 1.22f, 7);
-            AddConeTier(verts, tris, uvs, 3.3f, 5.6f, 0.88f, 7);
-            AddConeTier(verts, tris, uvs, 0.0f, 1.0f, 0.28f, 6);
+            // Branch whorls instead of smooth cones: each tier's rim zig-zags between drooping
+            // branch tips and pulled-in notches, so the silhouette has branch tips to read as a
+            // fir rather than a stacked cone.
+            AddBranchTier(verts, tris, uvs, 0.95f, 2.95f, 1.58f, 7, 0.30f);
+            AddBranchTier(verts, tris, uvs, 2.10f, 4.35f, 1.26f, 7, 0.30f);
+            AddBranchTier(verts, tris, uvs, 3.45f, 5.60f, 0.90f, 7, 0.30f);
+            AddBranchTier(verts, tris, uvs, 0.30f, 1.20f, 0.46f, 6, 0.45f);
 
             return BuildMesh("PineBackdropMesh", verts, tris, uvs);
+        }
+
+        private static void AddBranchTier(List<Vector3> verts, List<int> tris, List<Vector2> uvs,
+            float yBot, float yTop, float radius, int branches, float droop)
+        {
+            float height = yTop - yBot;
+            Vector3 apex = new Vector3(0f, yTop, 0f);
+            float tipY = yBot - height * droop;
+            float notchY = yBot + height * 0.22f;
+            Vector3 capCenter = new Vector3(0f, (tipY + notchY) * 0.5f, 0f);
+
+            for (int i = 0; i < branches; i++)
+            {
+                float aTip0 = (float)i / branches * Mathf.PI * 2f;
+                float aTip1 = (float)(i + 1) / branches * Mathf.PI * 2f;
+                float aNotch = ((float)i + 0.5f) / branches * Mathf.PI * 2f;
+
+                float uTip0 = (float)i / branches;
+                float uTip1 = (float)(i + 1) / branches;
+                float uNotch = ((float)i + 0.5f) / branches;
+
+                float tipR = radius * 1.06f;
+                float notchR = radius * 0.55f;
+                Vector3 tip0 = new Vector3(Mathf.Cos(aTip0) * tipR, tipY, Mathf.Sin(aTip0) * tipR);
+                Vector3 tip1 = new Vector3(Mathf.Cos(aTip1) * tipR, tipY, Mathf.Sin(aTip1) * tipR);
+                Vector3 notch = new Vector3(Mathf.Cos(aNotch) * notchR, notchY, Mathf.Sin(aNotch) * notchR);
+
+                AddTriUv(verts, tris, uvs, apex, notch, tip0,
+                    new Vector2((uTip0 + uNotch) * 0.5f, 1f), new Vector2(uNotch, 0.18f), new Vector2(uTip0, 0f));
+                AddTriUv(verts, tris, uvs, apex, tip1, notch,
+                    new Vector2((uNotch + uTip1) * 0.5f, 1f), new Vector2(uTip1, 0f), new Vector2(uNotch, 0.18f));
+
+                // underside, closed so the tier reads solid from below as well
+                AddTriUv(verts, tris, uvs, capCenter, tip0, notch,
+                    new Vector2(0.02f, 0.02f), new Vector2(uTip0, 0.02f), new Vector2(uNotch, 0.02f));
+                AddTriUv(verts, tris, uvs, capCenter, notch, tip1,
+                    new Vector2(0.02f, 0.02f), new Vector2(uNotch, 0.02f), new Vector2(uTip1, 0.02f));
+            }
+        }
+
+        private static void AddTriUv(List<Vector3> verts, List<int> tris, List<Vector2> uvs,
+            Vector3 a, Vector3 b, Vector3 c, Vector2 uva, Vector2 uvb, Vector2 uvc)
+        {
+            int idx = verts.Count;
+            verts.Add(a);
+            verts.Add(b);
+            verts.Add(c);
+            uvs.Add(uva);
+            uvs.Add(uvb);
+            uvs.Add(uvc);
+            tris.Add(idx);
+            tris.Add(idx + 1);
+            tris.Add(idx + 2);
         }
 
         public static Mesh CreateSnowGroundMesh()

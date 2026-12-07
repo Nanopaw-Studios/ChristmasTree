@@ -40,8 +40,11 @@ namespace ChristmasTree
         private static PhysicsMaterial _branchGlidePhysMat;
 
         private float _wobbleTimer;
-        private float _swayKick;
-        private float _swayPhase;
+        private float _swayAngleX;
+        private float _swayAngleZ;
+        private float _swayVelX;
+        private float _swayVelZ;
+        private float _ambientPhase;
         private Quaternion _visualBaseLocalRot = Quaternion.identity;
         private Bounds _localBounds = new Bounds(Vector3.zero, Vector3.one * 0.5f);
 
@@ -169,7 +172,7 @@ namespace ChristmasTree
                 _visualBaseLocalRot = visualRoot.localRotation;
 
             _presentSettler = GetComponent<PresentSettler>();
-            _swayPhase = Random.Range(0f, Mathf.PI * 2f);
+            _ambientPhase = Random.Range(0f, Mathf.PI * 2f);
             ComputeLocalBounds();
             if (category == ItemCategory.Branch)
             {
@@ -240,8 +243,26 @@ namespace ChristmasTree
 
         private void HandleTreeBumped(float intensity)
         {
-            if (State == ItemState.Attached)
-                _swayKick = Mathf.Max(_swayKick, intensity);
+            if (State == ItemState.Attached && enablePendulumSway)
+                ApplyPendulumImpulse(intensity);
+        }
+
+        private void ApplyPendulumImpulse(float intensity)
+        {
+            float clamped = Mathf.Clamp01(intensity);
+            float dirZ = Random.value > 0.5f ? 1f : -1f;
+            float dirX = Random.value > 0.5f ? 1f : -1f;
+            _swayVelZ = Mathf.Clamp(_swayVelZ + dirZ * clamped * 55f, -90f, 90f);
+            _swayVelX = Mathf.Clamp(_swayVelX + dirX * clamped * 28f, -55f, 55f);
+        }
+
+        private void ResetSwayState()
+        {
+            _wobbleTimer = 0f;
+            _swayAngleX = 0f;
+            _swayAngleZ = 0f;
+            _swayVelX = 0f;
+            _swayVelZ = 0f;
         }
 
         public void BeginHold(Transform holder, Collider[] playerColliders = null)
@@ -288,6 +309,7 @@ namespace ChristmasTree
 
             if (visualRoot != null)
                 visualRoot.localRotation = _visualBaseLocalRot;
+            ResetSwayState();
         }
 
         public void DrivePhysicalHold(Vector3 targetWorldPos, Quaternion targetWorldRot)
@@ -368,8 +390,15 @@ namespace ChristmasTree
             else
                 transform.localScale = Vector3.one;
 
-            _wobbleTimer = 0.65f;
-            _swayKick = 0.85f;
+            if (enablePendulumSway)
+            {
+                _wobbleTimer = 0f;
+                ApplyPendulumImpulse(0.75f);
+            }
+            else
+            {
+                _wobbleTimer = 0.65f;
+            }
 
             if (_tracker == null)
                 _tracker = FindAnyObjectByType<TreeStateTracker>();
@@ -418,6 +447,7 @@ namespace ChristmasTree
 
             if (visualRoot != null)
                 visualRoot.localRotation = _visualBaseLocalRot;
+            ResetSwayState();
         }
 
         private void ApplyBranchGlidePhysicsMaterial()
@@ -650,17 +680,29 @@ namespace ChristmasTree
                 _wobbleTimer = Mathf.Max(0f, _wobbleTimer - Time.deltaTime);
                 float t = _wobbleTimer / 0.65f;
                 float amp = wobbleDegrees * t * t;
-                pitchOffset += Mathf.Sin((1f - t) * 26f) * amp;
-                rollOffset += Mathf.Cos((1f - t) * 20f) * amp * 0.5f;
+                pitchOffset += Mathf.Sin((1f - t) * 12f) * amp;
+                rollOffset += Mathf.Cos((1f - t) * 9.5f) * amp * 0.5f;
             }
 
             if (enablePendulumSway)
             {
-                _swayKick = Mathf.MoveTowards(_swayKick, 0f, Time.deltaTime * 0.45f);
-                float swayAmp = 2.8f + _swayKick * 14f;
-                float time = Time.time * (2.6f + _swayKick * 1.4f) + _swayPhase;
-                rollOffset += Mathf.Sin(time) * swayAmp;
-                pitchOffset += Mathf.Cos(time * 0.77f) * swayAmp * 0.45f;
+                float dt = Mathf.Min(Time.deltaTime, 0.05f);
+                _ambientPhase += dt * 1.45f;
+                float targetZ = Mathf.Sin(_ambientPhase) * 2.2f;
+                float targetX = Mathf.Cos(_ambientPhase * 0.73f + 0.8f) * 1.1f;
+
+                const float stiffness = 14f;
+                const float damping = 1.6f;
+
+                float accelZ = (targetZ - _swayAngleZ) * stiffness - _swayVelZ * damping;
+                float accelX = (targetX - _swayAngleX) * stiffness - _swayVelX * damping;
+                _swayVelZ += accelZ * dt;
+                _swayVelX += accelX * dt;
+                _swayAngleZ = Mathf.Clamp(_swayAngleZ + _swayVelZ * dt, -28f, 28f);
+                _swayAngleX = Mathf.Clamp(_swayAngleX + _swayVelX * dt, -28f, 28f);
+
+                rollOffset += _swayAngleZ;
+                pitchOffset += _swayAngleX;
             }
 
             visualRoot.localRotation = _visualBaseLocalRot * Quaternion.Euler(pitchOffset, 0f, rollOffset);

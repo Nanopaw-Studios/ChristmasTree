@@ -320,7 +320,7 @@ namespace ChristmasTree.Shifts
                 bed = RoomAssignmentManager.Instance.GetBedForClient(IsSpawned ? OwnerId : 0);
 
             bool wasPassedOut = IsPassedOut.Value;
-            Vector3 standPos = bed != null ? bed.WakeStandWorldPosition : transform.position + Vector3.up * 1.0f;
+            Vector3 standPos = bed != null ? bed.GetSafeWakeStandPosition() : transform.position + Vector3.up * 1.0f;
             float wakeYaw = bed != null ? bed.WakeStandWorldRotation.eulerAngles.y : transform.eulerAngles.y;
 
             if (wasPassedOut && (!IsSpawned || IsOwner))

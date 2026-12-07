@@ -56,6 +56,62 @@ namespace ChristmasTree.Shifts
             ? sleepAnchor.TransformPoint(sleepCameraLocalOffset)
             : transform.TransformPoint(sleepPositionOffset + sleepCameraLocalOffset);
 
+        public Vector3 GetSafeWakeStandPosition()
+        {
+            Vector3 bedCenter = transform.position;
+            Vector3 rayOrigin = bedCenter + Vector3.up * 0.9f;
+            Vector3[] candidates =
+            {
+                WakeStandWorldPosition,
+                bedCenter + transform.forward * 1.45f + Vector3.up * 0.9f,
+                bedCenter - transform.forward * 1.45f + Vector3.up * 0.9f,
+                bedCenter + transform.right * 1.45f + Vector3.up * 0.9f,
+                bedCenter - transform.right * 1.45f + Vector3.up * 0.9f
+            };
+
+            const int mask = ~(1 << 2);
+            for (int i = 0; i < candidates.Length; i++)
+            {
+                Vector3 c = candidates[i];
+                Vector3 delta = new Vector3(c.x - rayOrigin.x, 0f, c.z - rayOrigin.z);
+                float dist = delta.magnitude;
+                if (dist > 0.05f && HasWallBetween(rayOrigin, delta / dist, dist, mask))
+                    continue;
+
+                if (Physics.Raycast(new Vector3(c.x, rayOrigin.y + 0.5f, c.z), Vector3.down, out RaycastHit floorHit, 3.5f, mask, QueryTriggerInteraction.Ignore))
+                    c.y = floorHit.point.y + 0.95f;
+
+                Vector3 capBot = new Vector3(c.x, c.y - 0.30f, c.z);
+                Vector3 capTop = new Vector3(c.x, c.y + 0.55f, c.z);
+                Collider[] overlaps = Physics.OverlapCapsule(capBot, capTop, 0.38f, mask, QueryTriggerInteraction.Ignore);
+                bool blocked = false;
+                for (int j = 0; j < overlaps.Length; j++)
+                {
+                    if (overlaps[j] != null && !overlaps[j].transform.IsChildOf(transform))
+                    {
+                        blocked = true;
+                        break;
+                    }
+                }
+                if (!blocked)
+                    return c;
+            }
+
+            return SleepWorldPosition + Vector3.up * 0.65f;
+        }
+
+        private bool HasWallBetween(Vector3 origin, Vector3 dir, float dist, int mask)
+        {
+            RaycastHit[] hits = Physics.RaycastAll(origin, dir, dist, mask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < hits.Length; i++)
+            {
+                Collider col = hits[i].collider;
+                if (col != null && !col.transform.IsChildOf(transform))
+                    return true;
+            }
+            return false;
+        }
+
         public string PromptText
         {
             get

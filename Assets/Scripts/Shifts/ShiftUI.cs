@@ -287,7 +287,7 @@ namespace ChristmasTree.Shifts
             {
                 bool passedOut = _localSleeper != null && _localSleeper.HasPassedOut;
                 bool sleeping = _localSleeper != null && _localSleeper.IsPlayerSleeping;
-                float goal = passedOut ? 1f : (sleeping ? 0.35f : _targetFadeAlpha);
+                float goal = sleeping ? 1.0f : _targetFadeAlpha;
                 float rate = passedOut ? _passOutFadeRate : 1.4f;
                 _fadeAlpha = Mathf.MoveTowards(_fadeAlpha, goal, Time.deltaTime * rate);
                 _fadeOverlay.color = new Color(0f, 0f, 0f, _fadeAlpha);

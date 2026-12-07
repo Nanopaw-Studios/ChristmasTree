@@ -128,7 +128,7 @@ namespace ChristmasTree
                 _pendingBoostVy = 0f;
                 _activeLadder = null;
                 if (activeRagdoll != null)
-                    activeRagdoll.SetFirstPersonShadowsOnly(false);
+                    activeRagdoll.SetFirstPersonShadowsOnly(true);
             }
             else
             {
@@ -563,17 +563,19 @@ namespace ChristmasTree
 
             if (_sleepLocked)
             {
-                cameraPivot.position = Vector3.Lerp(cameraPivot.position, _sleepCamWorldPos, Time.deltaTime * 5f);
-                Vector3 lookTarget = _sleepCamTarget != null ? _sleepCamTarget.position + Vector3.up * 0.4f : transform.position;
-                Vector3 dir = lookTarget - cameraPivot.position;
-                if (dir.sqrMagnitude > 0.01f)
-                {
-                    Quaternion targetRot = Quaternion.LookRotation(dir.normalized, Vector3.up);
-                    cameraPivot.rotation = Quaternion.Slerp(cameraPivot.rotation, targetRot, Time.deltaTime * 5f);
-                }
+                Vector3 fpEyePos = (activeRagdoll != null && activeRagdoll.RagdollHead != null)
+                    ? activeRagdoll.RagdollHead.position
+                    : ((activeRagdoll != null && activeRagdoll.RagdollHips != null)
+                        ? activeRagdoll.RagdollHips.position + Vector3.up * 0.45f
+                        : transform.position + Vector3.up * 1.25f);
+
+                cameraPivot.position = Vector3.Lerp(cameraPivot.position, fpEyePos, Time.deltaTime * 12f);
+                Quaternion restRot = Quaternion.Euler(-15f, _yaw, 0f);
+                cameraPivot.rotation = Quaternion.Slerp(cameraPivot.rotation, restRot, Time.deltaTime * 5f);
+
                 if (cameraTransform != null)
                 {
-                    cameraTransform.localPosition = Vector3.Lerp(cameraTransform.localPosition, Vector3.zero, Time.deltaTime * 8f);
+                    cameraTransform.localPosition = Vector3.Lerp(cameraTransform.localPosition, Vector3.zero, Time.deltaTime * 10f);
                     cameraTransform.localRotation = Quaternion.identity;
                 }
                 return;

@@ -157,7 +157,7 @@ namespace ChristmasTree
                 _baseAngularDamping = rb.angularDamping;
                 _baseMass = rb.mass;
             }
-            if (colliders == null || colliders.Length == 0)
+            if (colliders == null || colliders.Length == 0 || category == ItemCategory.Branch)
                 colliders = GetComponentsInChildren<Collider>(true);
             _initialTriggerStates = new bool[colliders.Length];
             for (int i = 0; i < colliders.Length; i++)
@@ -602,8 +602,14 @@ namespace ChristmasTree
 
             for (int i = 0; i < colliders.Length; i++)
             {
-                if (colliders[i] != null)
-                    colliders[i].isTrigger = isTrigger;
+                if (colliders[i] == null)
+                    continue;
+                if (category == ItemCategory.Branch && isTrigger && colliders[i].gameObject.name == "Stem")
+                {
+                    colliders[i].isTrigger = false;
+                    continue;
+                }
+                colliders[i].isTrigger = isTrigger;
             }
         }
 

@@ -723,7 +723,7 @@ BoxCollider:
     serializedVersion: 2
     m_Bits: 0
   m_LayerOverridePriority: 0
-  m_IsTrigger: 0
+  m_IsTrigger: 1
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
@@ -758,6 +758,7 @@ MonoBehaviour:
   rb: {fileID: 231836192052340032}
   colliders:
   - {fileID: 665569222985242541}
+  - {fileID: 4692229012119034143}
 --- !u!114 &3271152571980955302
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1000,6 +1001,7 @@ GameObject:
   - component: {fileID: 8259745919780753571}
   - component: {fileID: 65369624341720570}
   - component: {fileID: 4841987319684900765}
+  - component: {fileID: 4692229012119034143}
   m_Layer: 0
   m_Name: Stem
   m_TagString: Untagged
@@ -1079,6 +1081,27 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!65 &4692229012119034143
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5045633230470942724}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 1, y: 1, z: 1}
+  m_Center: {x: 0, y: 0, z: 0}
 --- !u!1 &5216265682769058334
 GameObject:
   m_ObjectHideFlags: 0

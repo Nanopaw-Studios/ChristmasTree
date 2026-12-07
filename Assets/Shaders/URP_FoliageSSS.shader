@@ -12,6 +12,10 @@ Shader "Universal Render Pipeline/Custom/FoliageSSS"
         _SSSPower ("Subsurface Power", Range(1, 16)) = 4.0
         _SSSDistortion ("Subsurface Distortion", Range(0, 1)) = 0.45
         _SSSAmbient ("Subsurface Ambient", Range(0, 1)) = 0.25
+        _ZoneHighlightStrength ("Zone Highlight Strength", Range(0, 1)) = 0.0
+        [HDR] _ZoneHighlightColor ("Zone Highlight Color", Color) = (0.35, 0.95, 0.65, 1)
+        _ZoneBandMinMax ("Zone World Y Band (min, max, feather, useBand)", Vector) = (0, 100, 2.0, 0)
+        _ZoneAimPoint ("Zone Aim Point (xyz, radius)", Vector) = (0, 0, 0, 0)
     }
 
     SubShader
@@ -67,6 +71,10 @@ Shader "Universal Render Pipeline/Custom/FoliageSSS"
                 half _SSSPower;
                 half _SSSDistortion;
                 half _SSSAmbient;
+                half _ZoneHighlightStrength;
+                half4 _ZoneHighlightColor;
+                float4 _ZoneBandMinMax;
+                float4 _ZoneAimPoint;
             CBUFFER_END
 
             struct Attributes
@@ -113,6 +121,15 @@ Shader "Universal Render Pipeline/Custom/FoliageSSS"
                 return output;
             }
 
+            half3 ComputeFoliageSSS(Light light, half3 albedo, float3 normalWS, float3 viewDirWS)
+            {
+                float3 distortedLightDir = normalize(light.direction + normalWS * _SSSDistortion);
+                half backLight = pow(saturate(dot(viewDirWS, -distortedLightDir)), _SSSPower);
+                half atten = light.distanceAttenuation * light.shadowAttenuation;
+                half sssFactor = (backLight + _SSSAmbient) * _SSSIntensity * atten;
+                return albedo * _SSSColor.rgb * light.color * sssFactor;
+            }
+
             half4 frag(Varyings input) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(input);
@@ -131,12 +148,6 @@ Shader "Universal Render Pipeline/Custom/FoliageSSS"
                 float3 viewDirWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
                 float4 shadowCoord = TransformWorldToShadowCoord(input.positionWS);
 
-                Light mainLight = GetMainLight(shadowCoord);
-                float3 distortedLightDir = normalize(mainLight.direction + normalWS * _SSSDistortion);
-                half backLight = pow(saturate(dot(viewDirWS, -distortedLightDir)), _SSSPower);
-                half sssFactor = (backLight + _SSSAmbient) * _SSSIntensity * mainLight.shadowAttenuation;
-                half3 sssEmission = albedo * _SSSColor.rgb * mainLight.color * sssFactor;
-
                 InputData inputData = (InputData)0;
                 inputData.positionWS = input.positionWS;
                 inputData.normalWS = normalWS;
@@ -147,6 +158,24 @@ Shader "Universal Render Pipeline/Custom/FoliageSSS"
                 inputData.shadowMask = SAMPLE_SHADOWMASK(input.staticLightmapUV);
                 inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.positionCS);
 
+                Light mainLight = GetMainLight(shadowCoord);
+                half3 sssEmission = ComputeFoliageSSS(mainLight, albedo, normalWS, viewDirWS);
+
+                #if defined(_ADDITIONAL_LIGHTS)
+                    uint pixelLightCount = GetAdditionalLightsCount();
+                    #if USE_CLUSTER_LIGHT_LOOP
+                        for (uint dirIndex = 0; dirIndex < min(URP_FP_DIRECTIONAL_LIGHTS_COUNT, MAX_VISIBLE_LIGHTS); dirIndex++)
+                        {
+                            Light addDirLight = GetAdditionalLight(dirIndex, inputData.positionWS, inputData.shadowMask);
+                            sssEmission += ComputeFoliageSSS(addDirLight, albedo, normalWS, viewDirWS);
+                        }
+                    #endif
+                    LIGHT_LOOP_BEGIN(pixelLightCount)
+                        Light addLight = GetAdditionalLight(lightIndex, inputData.positionWS, inputData.shadowMask);
+                        sssEmission += ComputeFoliageSSS(addLight, albedo, normalWS, viewDirWS);
+                    LIGHT_LOOP_END
+                #endif
+
                 SurfaceData surfaceData = (SurfaceData)0;
                 surfaceData.albedo = albedo;
                 surfaceData.metallic = 0.0h;
@@ -154,6 +183,33 @@ Shader "Universal Render Pipeline/Custom/FoliageSSS"
                 surfaceData.occlusion = 1.0h;
                 surfaceData.emission = sssEmission;
                 surfaceData.alpha = 1.0h;
+
+                if (_ZoneHighlightStrength > 0.001h)
+                {
+                    float bandMask = 1.0;
+                    if (_ZoneBandMinMax.w > 0.5)
+                    {
+                        float feather = max(0.05, _ZoneBandMinMax.z);
+                        bandMask = smoothstep(_ZoneBandMinMax.x - feather, _ZoneBandMinMax.x + feather, input.positionWS.y)
+                                 * (1.0 - smoothstep(_ZoneBandMinMax.y - feather, _ZoneBandMinMax.y + feather, input.positionWS.y));
+                    }
+
+                    float fresnel = pow(1.0 - saturate(dot(normalWS, viewDirWS)), 2.0);
+                    float pulse = 0.88 + 0.12 * sin(_Time.y * 2.6 + input.positionWS.y * 0.4);
+                    float fill = lerp(0.24, 1.0, fresnel) * pulse;
+
+                    float aimGlow = 0.0;
+                    if (_ZoneAimPoint.w > 0.01)
+                    {
+                        float3 d = input.positionWS - _ZoneAimPoint.xyz;
+                        float r = _ZoneAimPoint.w;
+                        aimGlow = exp(-dot(d, d) / (r * r)) * 1.15;
+                    }
+
+                    half mask = (half)(bandMask * _ZoneHighlightStrength);
+                    surfaceData.albedo = lerp(surfaceData.albedo, _ZoneHighlightColor.rgb, (half)0.14h * mask);
+                    surfaceData.emission += _ZoneHighlightColor.rgb * (half)(fill * 0.42 + aimGlow * 0.75) * mask;
+                }
 
                 half4 color = UniversalFragmentPBR(inputData, surfaceData);
                 color.rgb = MixFog(color.rgb, inputData.fogCoord);
@@ -346,6 +402,10 @@ Shader "Universal Render Pipeline/Custom/FoliageSSS"
                 half _SSSPower;
                 half _SSSDistortion;
                 half _SSSAmbient;
+                half _ZoneHighlightStrength;
+                half4 _ZoneHighlightColor;
+                float4 _ZoneBandMinMax;
+                float4 _ZoneAimPoint;
             CBUFFER_END
 
             struct Attributes

@@ -9,45 +9,45 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 0}
+  m_Script: {fileID: 11500000, guid: b819c049107436543abd7bb21adb38c4, type: 3}
   m_Name: SFXLibrary
-  m_EditorClassIdentifier: Assembly-CSharp:ChristmasTree:SFXLibrary
-  SFX_Pickup: {fileID: 0}
-  SFX_Drop: {fileID: 0}
-  SFX_Throw: {fileID: 0}
-  SFX_AttachBranch: {fileID: 0}
-  SFX_AttachBauble: {fileID: 0}
-  SFX_AttachLights: {fileID: 0}
-  SFX_AttachStar: {fileID: 0}
-  SFX_Detach: {fileID: 0}
-  SFX_LogCreak: {fileID: 0}
-  SFX_LogThud: {fileID: 0}
-  SFX_BoostBoing: {fileID: 0}
-  SFX_SwitchClunk: {fileID: 0}
-  SFX_SwitchLocked: {fileID: 0}
-  SFX_RippleChime: {fileID: 0}
-  SFX_FinaleMusic: {fileID: 0}
-  SFX_BedtimeWarning: {fileID: 0}
-  SFX_CountdownTick: {fileID: 0}
-  SFX_QuartersLocked: {fileID: 0}
-  SFX_WakeUpChime: {fileID: 0}
-  SFX_TiredBreath: {fileID: 0}
-  SFX_Footstep: {fileID: 0}
-  SFX_Jump: {fileID: 0}
-  SFX_Land: {fileID: 0}
-  SFX_PlantSapling: {fileID: 0}
-  SFX_WaterPour: {fileID: 0}
-  SFX_TreeGrown: {fileID: 0}
-  SFX_AxeSwing: {fileID: 0}
-  SFX_AxeChop: {fileID: 0}
-  SFX_AxeCleave: {fileID: 0}
-  SFX_KnifeScrape: {fileID: 0}
-  SFX_KnifeSlip: {fileID: 0}
-  SFX_ShearsSnap: {fileID: 0}
-  SFX_SawStroke: {fileID: 0}
-  SFX_StumpClear: {fileID: 0}
-  SFX_ToolUnlocked: {fileID: 0}
-  SFX_DoorLatch: {fileID: 0}
-  SFX_DoorGroan: {fileID: 0}
-  SFX_DoorRumble: {fileID: 0}
-  SFX_DoorSlam: {fileID: 0}
+  m_EditorClassIdentifier: Assembly-CSharp::ChristmasTree.SFXLibrary
+  SFX_Pickup: {fileID: 8300000, guid: f75e9976eb41f704b9f51dcd91f09ccb, type: 3}
+  SFX_Drop: {fileID: 8300000, guid: 2fd0c9670bfc3ab4891186fb17cec0f2, type: 3}
+  SFX_Throw: {fileID: 8300000, guid: 6aef1bbb3758f1549a08f252a0e88022, type: 3}
+  SFX_AttachBranch: {fileID: 8300000, guid: 31751a92cd9edf64487d6500b0da2ea9, type: 3}
+  SFX_AttachBauble: {fileID: 8300000, guid: 73f8feaea55df0344bec21fb10145619, type: 3}
+  SFX_AttachLights: {fileID: 8300000, guid: 80e587267f0b34d42a0ca5f66caa5629, type: 3}
+  SFX_AttachStar: {fileID: 8300000, guid: 57661159d69495649bae8a5c8d8d2d1a, type: 3}
+  SFX_Detach: {fileID: 8300000, guid: ce03c3f8277c75e408026a2e1ca4a4a8, type: 3}
+  SFX_LogCreak: {fileID: 8300000, guid: b73523e3d35b1c145b759e0265f69a7d, type: 3}
+  SFX_LogThud: {fileID: 8300000, guid: 9fd8bf5272d040b4ba182016ee6dc064, type: 3}
+  SFX_BoostBoing: {fileID: 8300000, guid: 241ba116909bc0e47ab21045b9fa1636, type: 3}
+  SFX_SwitchClunk: {fileID: 8300000, guid: 5915a341eb5a3d14ea02bc205afbe0b2, type: 3}
+  SFX_SwitchLocked: {fileID: 8300000, guid: ea68046b0cc5ff542aabaabbaf4a44b1, type: 3}
+  SFX_RippleChime: {fileID: 8300000, guid: f6e909dcb42d43c42a7935c7dc0d76c5, type: 3}
+  SFX_FinaleMusic: {fileID: 8300000, guid: e4b270731536fd74b95a6fb969e10c50, type: 3}
+  SFX_BedtimeWarning: {fileID: 8300000, guid: b7b35fc8044352a4db4bcc6eeef8e8f1, type: 3}
+  SFX_CountdownTick: {fileID: 8300000, guid: 2ccec88c63e5f1f4c89b03f4e46dbe9a, type: 3}
+  SFX_QuartersLocked: {fileID: 8300000, guid: 8a0ed2aabd0819943bbf1c634b83fd96, type: 3}
+  SFX_WakeUpChime: {fileID: 8300000, guid: 226e7a7cfacfc6b4c834eecf7b1cf6f0, type: 3}
+  SFX_TiredBreath: {fileID: 8300000, guid: 8d6231a9f4be1f348804f9e5d5beccb8, type: 3}
+  SFX_Footstep: {fileID: 8300000, guid: 081161579afc6cf45a00f6bf71fe40ff, type: 3}
+  SFX_Jump: {fileID: 8300000, guid: 72421127a97a0ed4db1bc2dbaa2f8d83, type: 3}
+  SFX_Land: {fileID: 8300000, guid: a7be7cfab97eb024db77e45612e206a3, type: 3}
+  SFX_PlantSapling: {fileID: 8300000, guid: 8e6c87780a027544696e9e537c03c308, type: 3}
+  SFX_WaterPour: {fileID: 8300000, guid: cfef9d75cedac8045aa06b8c6c16cb2a, type: 3}
+  SFX_TreeGrown: {fileID: 8300000, guid: 158a53ae5efb23b4686df6e8b5114377, type: 3}
+  SFX_AxeSwing: {fileID: 8300000, guid: b7d48fb4623700848a9c4b79474aa8ab, type: 3}
+  SFX_AxeChop: {fileID: 8300000, guid: 66a81a5c69200784d8d9e516de4c7136, type: 3}
+  SFX_AxeCleave: {fileID: 8300000, guid: 4c9eb2ff6684bbe49a9d95b1d532f441, type: 3}
+  SFX_KnifeScrape: {fileID: 8300000, guid: 687fd4c07d8788542b94542ac2bf507e, type: 3}
+  SFX_KnifeSlip: {fileID: 8300000, guid: b95d86a07936b524ab49184f3ab3ec8d, type: 3}
+  SFX_ShearsSnap: {fileID: 8300000, guid: 50ec6b21abb8c464a800a62ca344508e, type: 3}
+  SFX_SawStroke: {fileID: 8300000, guid: 9c1abaa8d6cfab148a15190558612671, type: 3}
+  SFX_StumpClear: {fileID: 8300000, guid: 1b82b38b37a60c549aefa0612920b993, type: 3}
+  SFX_ToolUnlocked: {fileID: 8300000, guid: 896e65ca7e6d12b4e8a2867a4839896c, type: 3}
+  SFX_DoorLatch: {fileID: 8300000, guid: 6d2ffd5c9e6ebe746872b8f56abbf65f, type: 3}
+  SFX_DoorGroan: {fileID: 8300000, guid: 7f87da05956ae464bbc95f441a1ef725, type: 3}
+  SFX_DoorRumble: {fileID: 8300000, guid: 79cee201590b29d4a83c8b3e31df2018, type: 3}
+  SFX_DoorSlam: {fileID: 8300000, guid: 17337aeb429887f43bd39e52f62658e4, type: 3}

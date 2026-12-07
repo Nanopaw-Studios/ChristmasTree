@@ -17,6 +17,7 @@ namespace ChristmasTree.Shifts
         [SerializeField] private bool accelerateWhenAllAsleep = true;
         [SerializeField] private float allAsleepDurationSeconds = 5f;
         [SerializeField] private float wakeUpTransitionSeconds = 2.5f;
+        [SerializeField] private float passOutMorningDelaySeconds = 2.8f;
         [SerializeField] private float timeScaleMultiplier = 1f;
 
         [Header("In-Game Clock (Hours 0..24)")]
@@ -44,6 +45,7 @@ namespace ChristmasTree.Shifts
         public readonly SyncVar<bool> IsQuartersLocked = new SyncVar<bool>(ReliableServerOnly);
 
         private float _phaseElapsed;
+        private float _passOutAdvanceTimer;
         private int _lastBroadcastCountdownSec = -1;
 
         public ShiftPhase Phase => CurrentPhase.Value;
@@ -188,6 +190,9 @@ namespace ChristmasTree.Shifts
 
         private void UpdateWorkingPhase(float dt)
         {
+            if (CheckAllPassedOutAdvance(dt))
+                return;
+
             _phaseElapsed += dt;
             float dur = Mathf.Max(1f, workingDurationRealSeconds);
             float t = Mathf.Clamp01(_phaseElapsed / dur);
@@ -199,6 +204,9 @@ namespace ChristmasTree.Shifts
 
         private void UpdateBedtimeWarningPhase(float dt)
         {
+            if (CheckAllPassedOutAdvance(dt))
+                return;
+
             float remaining = Mathf.Max(0f, BedtimeCountdownRemaining.Value - dt);
             BedtimeCountdownRemaining.Value = remaining;
 
@@ -208,6 +216,36 @@ namespace ChristmasTree.Shifts
 
             if (remaining <= 0f)
                 EnterSleepingPhase();
+        }
+
+        private bool CheckAllPassedOutAdvance(float dt)
+        {
+            if (AnyPlayerPassedOut() && AreAllPlayersAsleep())
+            {
+                _passOutAdvanceTimer += dt;
+                if (_passOutAdvanceTimer >= Mathf.Max(0.5f, passOutMorningDelaySeconds))
+                {
+                    _passOutAdvanceTimer = 0f;
+                    EnterWakingUpPhase();
+                    return true;
+                }
+            }
+            else
+            {
+                _passOutAdvanceTimer = 0f;
+            }
+            return false;
+        }
+
+        private bool AnyPlayerPassedOut()
+        {
+            var sleepControllers = FindObjectsByType<PlayerSleepController>();
+            for (int i = 0; i < sleepControllers.Length; i++)
+            {
+                if (sleepControllers[i] != null && sleepControllers[i].HasPassedOut)
+                    return true;
+            }
+            return false;
         }
 
         private void UpdateSleepingPhase(float dt)
@@ -341,7 +379,12 @@ namespace ChristmasTree.Shifts
                 if (sleeper.IsPlayerSleeping)
                 {
                     if (fatigue != null)
-                        fatigue.ServerApplySleepRecovery();
+                    {
+                        if (sleeper.HasPassedOut)
+                            fatigue.ServerApplyPassOutRecovery();
+                        else
+                            fatigue.ServerApplySleepRecovery();
+                    }
                     sleeper.ServerWakeUp();
                 }
                 else

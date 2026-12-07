@@ -10,9 +10,13 @@ namespace ChristmasTree.Shifts
     {
         [Header("Fatigue Progression (0..100)")]
         [SerializeField] private float maxFatigue = 100f;
-        [SerializeField] private float sleepRecoveryAmount = 45f;
+        [SerializeField] private float sleepRecoveryAmount = 65f;
+        [SerializeField] private float passOutRecoveryAmount = 55f;
         [SerializeField] private float baseMissedSleepGain = 30f;
         [SerializeField] private float consecutiveMissedBonus = 15f;
+        [SerializeField] private float baseFatiguePerMinute = 3.2f;
+        [SerializeField] private float exertionFatiguePerMinute = 4.5f;
+        [SerializeField] private float passOutThreshold = 100f;
 
         [Header("Tier Thresholds")]
         [SerializeField] private float slightlyTiredThreshold = 25f;
@@ -45,6 +49,8 @@ namespace ChristmasTree.Shifts
 
         private ElfPlayerController _playerController;
         private PlayerGrabber _playerGrabber;
+        private PlayerSleepController _sleepController;
+        private float _serverAccumulatedFatigue;
         private float _breathTimer;
 
         public float CurrentFatigue => FatigueValue.Value;
@@ -118,6 +124,7 @@ namespace ChristmasTree.Shifts
         {
             _playerController = GetComponent<ElfPlayerController>();
             _playerGrabber = GetComponent<PlayerGrabber>();
+            _sleepController = GetComponent<PlayerSleepController>();
             FatigueValue.OnChange += HandleFatigueSynced;
         }
 
@@ -138,10 +145,38 @@ namespace ChristmasTree.Shifts
                 return;
 
             ConsecutiveMissedSleeps.Value = 0;
-            FatigueValue.Value = Mathf.Clamp(FatigueValue.Value - sleepRecoveryAmount, 0f, maxFatigue);
+            _serverAccumulatedFatigue = Mathf.Clamp(FatigueValue.Value - sleepRecoveryAmount, 0f, maxFatigue);
+            FatigueValue.Value = _serverAccumulatedFatigue;
 
             if (!IsSpawned)
                 HandleFatigueSynced(0f, FatigueValue.Value, true);
+        }
+
+        public void ServerApplyPassOutRecovery()
+        {
+            if (IsSpawned && !IsServerInitialized)
+                return;
+
+            ConsecutiveMissedSleeps.Value = 0;
+            _serverAccumulatedFatigue = Mathf.Clamp(FatigueValue.Value - passOutRecoveryAmount, 0f, maxFatigue);
+            FatigueValue.Value = _serverAccumulatedFatigue;
+
+            if (!IsSpawned)
+                HandleFatigueSynced(0f, FatigueValue.Value, true);
+        }
+
+        public void ServerAddFatigue(float amount)
+        {
+            if (IsSpawned && !IsServerInitialized)
+                return;
+
+            _serverAccumulatedFatigue = Mathf.Clamp(Mathf.Max(_serverAccumulatedFatigue, FatigueValue.Value) + amount, 0f, maxFatigue);
+            FatigueValue.Value = _serverAccumulatedFatigue;
+
+            if (!IsSpawned)
+                HandleFatigueSynced(0f, FatigueValue.Value, true);
+
+            CheckPassOutThreshold();
         }
 
         public void ServerApplyMissedSleep()
@@ -152,10 +187,20 @@ namespace ChristmasTree.Shifts
             int streak = ConsecutiveMissedSleeps.Value + 1;
             ConsecutiveMissedSleeps.Value = streak;
             float gain = baseMissedSleepGain + Mathf.Max(0, streak - 1) * consecutiveMissedBonus;
-            FatigueValue.Value = Mathf.Clamp(FatigueValue.Value + gain, 0f, maxFatigue);
+            _serverAccumulatedFatigue = Mathf.Clamp(FatigueValue.Value + gain, 0f, maxFatigue);
+            FatigueValue.Value = _serverAccumulatedFatigue;
 
             if (!IsSpawned)
                 HandleFatigueSynced(0f, FatigueValue.Value, true);
+
+            CheckPassOutThreshold();
+        }
+
+        private void CheckPassOutThreshold()
+        {
+            float limit = Mathf.Min(maxFatigue, passOutThreshold) - 0.01f;
+            if (FatigueValue.Value >= limit && _sleepController != null && !_sleepController.IsPlayerSleeping)
+                _sleepController.ServerPassOutFromFatigue();
         }
 
         private void HandleFatigueSynced(float prev, float next, bool asServer)
@@ -180,6 +225,28 @@ namespace ChristmasTree.Shifts
 
         private void Update()
         {
+            bool isAuthority = !IsSpawned || IsServerInitialized;
+            if (isAuthority && (_sleepController == null || !_sleepController.IsPlayerSleeping))
+            {
+                ShiftManager sm = ShiftManager.Instance;
+                if (sm != null && (sm.Phase == ShiftPhase.Working || sm.Phase == ShiftPhase.BedtimeWarning))
+                {
+                    float speedNorm = _playerController != null ? _playerController.NormalizedSpeed : 0f;
+                    float carryingBonus = (_playerController != null && _playerController.IsCarrying) ? 0.35f : 0f;
+                    float exertionFactor = Mathf.Clamp01(speedNorm * 0.85f + carryingBonus);
+                    float gainPerSec = (baseFatiguePerMinute + exertionFatiguePerMinute * exertionFactor) / 60f;
+
+                    _serverAccumulatedFatigue = Mathf.Clamp(Mathf.Max(_serverAccumulatedFatigue, FatigueValue.Value) + gainPerSec * Time.deltaTime, 0f, maxFatigue);
+                    if (_serverAccumulatedFatigue - FatigueValue.Value >= 0.5f || (_serverAccumulatedFatigue >= maxFatigue - 0.01f && FatigueValue.Value < maxFatigue - 0.01f))
+                    {
+                        FatigueValue.Value = _serverAccumulatedFatigue;
+                        if (!IsSpawned)
+                            HandleFatigueSynced(0f, FatigueValue.Value, true);
+                    }
+                    CheckPassOutThreshold();
+                }
+            }
+
             if (IsSpawned && !IsOwner)
                 return;
 

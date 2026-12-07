@@ -22,12 +22,14 @@ namespace ChristmasTree.Shifts
             Channel.Reliable);
 
         public readonly SyncVar<bool> IsSleeping = new SyncVar<bool>(SleepSyncSettings);
+        public readonly SyncVar<bool> IsPassedOut = new SyncVar<bool>(SleepSyncSettings);
         public readonly SyncVar<int> ActiveBedNetId = new SyncVar<int>(SleepSyncSettings);
 
         private BedInteractable _activeBed;
         private Coroutine _sleepRoutine;
 
         public bool IsPlayerSleeping => IsSleeping.Value;
+        public bool HasPassedOut => IsPassedOut.Value;
 
         private void Awake()
         {
@@ -100,10 +102,27 @@ namespace ChristmasTree.Shifts
             _activeBed = bed;
             bed.ServerSetOccupant(clientId);
             ActiveBedNetId.Value = bed.NetworkObject != null ? bed.ObjectId : -1;
+            IsPassedOut.Value = false;
             IsSleeping.Value = true;
 
             if (!IsSpawned)
                 BeginLocalSleepSequence(instantSnap: false);
+        }
+
+        public void ServerPassOutFromFatigue()
+        {
+            if (IsSpawned && !IsServerInitialized)
+                return;
+            if (IsSleeping.Value)
+                return;
+
+            _activeBed = null;
+            ActiveBedNetId.Value = -1;
+            IsPassedOut.Value = true;
+            IsSleeping.Value = true;
+
+            if (!IsSpawned)
+                BeginLocalPassOutSequence();
         }
 
         public void ServerWakeUp()
@@ -124,6 +143,7 @@ namespace ChristmasTree.Shifts
             if (!IsSpawned)
                 ExecuteLocalWakeUp();
 
+            IsPassedOut.Value = false;
             ActiveBedNetId.Value = -1;
         }
 
@@ -160,9 +180,46 @@ namespace ChristmasTree.Shifts
                 return;
 
             if (next)
-                BeginLocalSleepSequence(instantSnap: false);
+            {
+                if (IsPassedOut.Value)
+                    BeginLocalPassOutSequence();
+                else
+                    BeginLocalSleepSequence(instantSnap: false);
+            }
             else
+            {
                 ExecuteLocalWakeUp();
+            }
+        }
+
+        private void BeginLocalPassOutSequence()
+        {
+            if (_sleepRoutine != null)
+            {
+                StopCoroutine(_sleepRoutine);
+                _sleepRoutine = null;
+            }
+
+            if (playerGrabber != null)
+            {
+                playerGrabber.DropHeldIfAny();
+                playerGrabber.SetSleepLocked(true);
+            }
+
+            if (playerController != null)
+            {
+                Vector3 camPos = transform.position + new Vector3(0f, 1.8f, -2.2f);
+                playerController.SetSleepLocked(true, transform, camPos);
+            }
+
+            if (activeRagdoll != null)
+                activeRagdoll.SetRagdollLimp(true);
+
+            if (ChristmasAudio.Instance != null)
+                ChristmasAudio.Instance.PlayTiredBreath();
+
+            if (!IsSpawned || IsOwner)
+                ShiftUI.Instance?.BeginPassOutFadeToBlack(2.2f);
         }
 
         private void BeginLocalSleepSequence(bool instantSnap)
@@ -259,8 +316,15 @@ namespace ChristmasTree.Shifts
             }
 
             BedInteractable bed = _activeBed != null ? _activeBed : ResolveBed(ActiveBedNetId.Value);
+            if (bed == null && IsPassedOut.Value && RoomAssignmentManager.Instance != null)
+                bed = RoomAssignmentManager.Instance.GetBedForClient(IsSpawned ? OwnerId : 0);
+
+            bool wasPassedOut = IsPassedOut.Value;
             Vector3 standPos = bed != null ? bed.WakeStandWorldPosition : transform.position + Vector3.up * 1.0f;
             float wakeYaw = bed != null ? bed.WakeStandWorldRotation.eulerAngles.y : transform.eulerAngles.y;
+
+            if (wasPassedOut && (!IsSpawned || IsOwner))
+                ShiftUI.Instance?.BeginIntroBlackout(0.45f, 1.8f);
 
             if (activeRagdoll != null && activeRagdoll.RagdollHips != null)
             {

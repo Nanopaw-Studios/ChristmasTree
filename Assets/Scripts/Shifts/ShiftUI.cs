@@ -28,6 +28,9 @@ namespace ChristmasTree.Shifts
         private float _introBlackHoldTimer;
         private float _introBlackFadeDuration = 1.8f;
         private float _introBlackAlpha;
+        private float _passOutFadeRate = 0.5f;
+        private Texture2D _vignetteTex;
+        private Sprite _vignetteSprite;
         private CanvasGroup _bannerGroup;
         private float _bannerAlpha;
         private int _lastClockShift = -1;
@@ -54,11 +57,21 @@ namespace ChristmasTree.Shifts
         {
             if (Instance == this)
                 Instance = null;
+            if (_vignetteSprite != null)
+                Destroy(_vignetteSprite);
+            if (_vignetteTex != null)
+                Destroy(_vignetteTex);
             if (ShiftManager.Instance != null)
             {
                 ShiftManager.Instance.OnWakeUpTriggered -= HandleWakeUp;
                 ShiftManager.Instance.OnQuartersLockChanged -= HandleLockChanged;
             }
+        }
+
+        public void BeginPassOutFadeToBlack(float duration = 2.2f)
+        {
+            _passOutFadeRate = 1f / Mathf.Max(0.2f, duration);
+            _targetFadeAlpha = 1f;
         }
 
         public void BeginIntroBlackout(float holdDuration = 0.65f, float fadeDuration = 1.8f)
@@ -180,9 +193,18 @@ namespace ChristmasTree.Shifts
             if (isSleeping)
             {
                 show = true;
-                _bannerTitleText.text = "SLEEPING...";
-                _bannerTitleText.color = new Color(0.75f, 0.90f, 1f, 1f);
-                _bannerSubText.text = sm != null ? $"Waking up at 12:00 AM ({sm.FormattedTime})" : "Resting until midnight...";
+                if (_localSleeper.HasPassedOut)
+                {
+                    _bannerTitleText.text = "PASSED OUT FROM EXHAUSTION";
+                    _bannerTitleText.color = new Color(1f, 0.45f, 0.38f, 1f);
+                    _bannerSubText.text = "Waking up the next morning...";
+                }
+                else
+                {
+                    _bannerTitleText.text = "SLEEPING...";
+                    _bannerTitleText.color = new Color(0.75f, 0.90f, 1f, 1f);
+                    _bannerSubText.text = sm != null ? $"Waking up at 12:00 AM ({sm.FormattedTime})" : "Resting until midnight...";
+                }
             }
             else if (_wakeBannerTimer > 0f)
             {
@@ -263,19 +285,25 @@ namespace ChristmasTree.Shifts
 
             if (_fadeOverlay != null)
             {
+                bool passedOut = _localSleeper != null && _localSleeper.HasPassedOut;
                 bool sleeping = _localSleeper != null && _localSleeper.IsPlayerSleeping;
-                float goal = sleeping ? 0.35f : _targetFadeAlpha;
-                _fadeAlpha = Mathf.MoveTowards(_fadeAlpha, goal, Time.deltaTime * 1.4f);
+                float goal = passedOut ? 1f : (sleeping ? 0.35f : _targetFadeAlpha);
+                float rate = passedOut ? _passOutFadeRate : 1.4f;
+                _fadeAlpha = Mathf.MoveTowards(_fadeAlpha, goal, Time.deltaTime * rate);
                 _fadeOverlay.color = new Color(0f, 0f, 0f, _fadeAlpha);
             }
 
             if (_fatigueVignette != null)
             {
                 float norm = _localFatigue != null ? _localFatigue.NormalizedFatigue : 0f;
-                float vigAlpha = norm > 0.3f ? Mathf.InverseLerp(0.3f, 1f, norm) * 0.28f : 0f;
-                if (norm >= 0.75f)
-                    vigAlpha += (0.5f + 0.5f * Mathf.Sin(Time.time * 2.5f)) * 0.06f;
-                _fatigueVignette.color = new Color(0.05f, 0.04f, 0.08f, vigAlpha);
+                float tightenT = Mathf.Pow(Mathf.InverseLerp(0.15f, 1.0f, norm), 1.15f);
+                float pulse = norm >= 0.65f ? (0.5f + 0.5f * Mathf.Sin(Time.time * 2.2f)) : 0f;
+
+                float scale = Mathf.Lerp(1.80f, 0.86f, tightenT) - pulse * 0.05f;
+                _fatigueVignette.rectTransform.localScale = new Vector3(scale, scale, 1f);
+
+                float vigAlpha = tightenT * 0.92f + pulse * 0.08f;
+                _fatigueVignette.color = new Color(0.03f, 0.02f, 0.05f, Mathf.Clamp01(vigAlpha));
             }
         }
 
@@ -293,7 +321,9 @@ namespace ChristmasTree.Shifts
             vigRt.offsetMax = Vector2.zero;
             _fatigueVignette = vigGo.GetComponent<Image>();
             _fatigueVignette.raycastTarget = false;
+            _fatigueVignette.sprite = CreateRadialVignetteSprite();
             _fatigueVignette.color = Color.clear;
+            vigRt.localScale = new Vector3(1.80f, 1.80f, 1f);
 
             var fadeGo = new GameObject("SleepFadeOverlay", typeof(RectTransform), typeof(Image));
             fadeGo.transform.SetParent(transform, false);
@@ -385,6 +415,37 @@ namespace ChristmasTree.Shifts
             _introBlackOverlay = introBlackGo.GetComponent<Image>();
             _introBlackOverlay.raycastTarget = false;
             _introBlackOverlay.color = Color.clear;
+        }
+
+        private Sprite CreateRadialVignetteSprite()
+        {
+            const int res = 256;
+            _vignetteTex = new Texture2D(res, res, TextureFormat.RGBA32, false)
+            {
+                name = "FatigueVignetteTex",
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+
+            var colors = new Color32[res * res];
+            float half = (res - 1) * 0.5f;
+            for (int y = 0; y < res; y++)
+            {
+                for (int x = 0; x < res; x++)
+                {
+                    float dx = (x - half) / half;
+                    float dy = (y - half) / half;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    float edge = Mathf.SmoothStep(0.25f, 0.98f, r);
+                    float a = Mathf.Pow(edge, 1.8f);
+                    colors[y * res + x] = new Color(1f, 1f, 1f, a);
+                }
+            }
+            _vignetteTex.SetPixels32(colors);
+            _vignetteTex.Apply(false, false);
+
+            _vignetteSprite = Sprite.Create(_vignetteTex, new Rect(0, 0, res, res), new Vector2(0.5f, 0.5f));
+            return _vignetteSprite;
         }
 
         private static Text CreateText(Transform parent, Font font, string content, int size, FontStyle style, Color color, TextAnchor align, Vector2 anchoredPos, Vector2 sizeDelta)

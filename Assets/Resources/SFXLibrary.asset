@@ -1,0 +1,53 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 0}
+  m_Name: SFXLibrary
+  m_EditorClassIdentifier: Assembly-CSharp:ChristmasTree:SFXLibrary
+  SFX_Pickup: {fileID: 0}
+  SFX_Drop: {fileID: 0}
+  SFX_Throw: {fileID: 0}
+  SFX_AttachBranch: {fileID: 0}
+  SFX_AttachBauble: {fileID: 0}
+  SFX_AttachLights: {fileID: 0}
+  SFX_AttachStar: {fileID: 0}
+  SFX_Detach: {fileID: 0}
+  SFX_LogCreak: {fileID: 0}
+  SFX_LogThud: {fileID: 0}
+  SFX_BoostBoing: {fileID: 0}
+  SFX_SwitchClunk: {fileID: 0}
+  SFX_SwitchLocked: {fileID: 0}
+  SFX_RippleChime: {fileID: 0}
+  SFX_FinaleMusic: {fileID: 0}
+  SFX_BedtimeWarning: {fileID: 0}
+  SFX_CountdownTick: {fileID: 0}
+  SFX_QuartersLocked: {fileID: 0}
+  SFX_WakeUpChime: {fileID: 0}
+  SFX_TiredBreath: {fileID: 0}
+  SFX_Footstep: {fileID: 0}
+  SFX_Jump: {fileID: 0}
+  SFX_Land: {fileID: 0}
+  SFX_PlantSapling: {fileID: 0}
+  SFX_WaterPour: {fileID: 0}
+  SFX_TreeGrown: {fileID: 0}
+  SFX_AxeSwing: {fileID: 0}
+  SFX_AxeChop: {fileID: 0}
+  SFX_AxeCleave: {fileID: 0}
+  SFX_KnifeScrape: {fileID: 0}
+  SFX_KnifeSlip: {fileID: 0}
+  SFX_ShearsSnap: {fileID: 0}
+  SFX_SawStroke: {fileID: 0}
+  SFX_StumpClear: {fileID: 0}
+  SFX_ToolUnlocked: {fileID: 0}
+  SFX_DoorLatch: {fileID: 0}
+  SFX_DoorGroan: {fileID: 0}
+  SFX_DoorRumble: {fileID: 0}
+  SFX_DoorSlam: {fileID: 0}

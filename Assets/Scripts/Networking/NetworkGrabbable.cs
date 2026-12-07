@@ -291,6 +291,12 @@ namespace ChristmasTree.Networking
                 case NetAttachMode.FreeSurface:
                     if (state.FreeParentNetId < 0 && string.IsNullOrEmpty(state.FreeParentPath))
                     {
+                        if (grabbableItem.State == GrabbableItem.ItemState.Attached
+                            && grabbableItem.transform.parent == null
+                            && (grabbableItem.transform.position - state.LocalPos).sqrMagnitude < 0.0004f)
+                        {
+                            break;
+                        }
                         grabbableItem.AttachFreeToSurface(null, state.LocalPos, state.LocalRot);
                     }
                     else
@@ -300,6 +306,12 @@ namespace ChristmasTree.Networking
                         {
                             Vector3 worldPos = parentTf.TransformPoint(state.LocalPos);
                             Quaternion worldRot = parentTf.rotation * state.LocalRot;
+                            if (grabbableItem.State == GrabbableItem.ItemState.Attached
+                                && grabbableItem.transform.parent == parentTf
+                                && (grabbableItem.transform.position - worldPos).sqrMagnitude < 0.0004f)
+                            {
+                                break;
+                            }
                             grabbableItem.AttachFreeToSurface(parentTf, worldPos, worldRot);
                         }
                     }

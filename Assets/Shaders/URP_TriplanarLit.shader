@@ -23,6 +23,10 @@ Shader "Universal Render Pipeline/Custom/TriplanarLit"
         _Smoothness ("Smoothness", Range(0, 1)) = 0.25
         _Metallic ("Metallic", Range(0, 1)) = 0.0
         [HDR] _EmissionColor ("Emission Color", Color) = (0, 0, 0, 1)
+        _ZoneHighlightStrength ("Zone Highlight Strength", Range(0, 1)) = 0.0
+        [HDR] _ZoneHighlightColor ("Zone Highlight Color", Color) = (0.35, 0.95, 0.65, 1)
+        _ZoneBandMinMax ("Zone World Y Band (min, max, feather, useBand)", Vector) = (0, 100, 2.0, 0)
+        _ZoneAimPoint ("Zone Aim Point (xyz, radius)", Vector) = (0, 0, 0, 0)
     }
 
     SubShader
@@ -119,6 +123,10 @@ Shader "Universal Render Pipeline/Custom/TriplanarLit"
                 half _Smoothness;
                 half _Metallic;
                 half4 _EmissionColor;
+                half _ZoneHighlightStrength;
+                half4 _ZoneHighlightColor;
+                float4 _ZoneBandMinMax;
+                float4 _ZoneAimPoint;
             CBUFFER_END
 
             struct Attributes
@@ -279,6 +287,33 @@ Shader "Universal Render Pipeline/Custom/TriplanarLit"
                 surfaceData.occlusion = 1.0h;
                 surfaceData.emission = _EmissionColor.rgb;
                 surfaceData.alpha = 1.0h;
+
+                if (_ZoneHighlightStrength > 0.001h)
+                {
+                    float bandMask = 1.0;
+                    if (_ZoneBandMinMax.w > 0.5)
+                    {
+                        float feather = max(0.05, _ZoneBandMinMax.z);
+                        bandMask = smoothstep(_ZoneBandMinMax.x - feather, _ZoneBandMinMax.x + feather, input.positionWS.y)
+                                 * (1.0 - smoothstep(_ZoneBandMinMax.y - feather, _ZoneBandMinMax.y + feather, input.positionWS.y));
+                    }
+
+                    float fresnel = pow(1.0 - saturate(dot(finalNormalWS, inputData.viewDirectionWS)), 2.0);
+                    float pulse = 0.88 + 0.12 * sin(_Time.y * 2.6 + input.positionWS.y * 0.4);
+                    float fill = lerp(0.24, 1.0, fresnel) * pulse;
+
+                    float aimGlow = 0.0;
+                    if (_ZoneAimPoint.w > 0.01)
+                    {
+                        float3 d = input.positionWS - _ZoneAimPoint.xyz;
+                        float r = _ZoneAimPoint.w;
+                        aimGlow = exp(-dot(d, d) / (r * r)) * 1.15;
+                    }
+
+                    half mask = (half)(bandMask * _ZoneHighlightStrength);
+                    surfaceData.albedo = lerp(surfaceData.albedo, _ZoneHighlightColor.rgb, (half)0.14h * mask);
+                    surfaceData.emission += _ZoneHighlightColor.rgb * (half)(fill * 0.42 + aimGlow * 0.75) * mask;
+                }
 
                 half4 color = UniversalFragmentPBR(inputData, surfaceData);
                 color.rgb = MixFog(color.rgb, inputData.fogCoord);
@@ -483,6 +518,10 @@ Shader "Universal Render Pipeline/Custom/TriplanarLit"
                 half _Smoothness;
                 half _Metallic;
                 half4 _EmissionColor;
+                half _ZoneHighlightStrength;
+                half4 _ZoneHighlightColor;
+                float4 _ZoneBandMinMax;
+                float4 _ZoneAimPoint;
             CBUFFER_END
 
             struct Attributes

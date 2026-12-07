@@ -7,10 +7,13 @@ namespace ChristmasTree
     public class TreeStateTracker : MonoBehaviour
     {
         [SerializeField] private float presentCheckRadius = 5.5f;
+        [SerializeField] private int targetBranchCount = 26;
 
         private readonly Dictionary<string, AttachSocket> _sockets = new Dictionary<string, AttachSocket>();
         private readonly List<AttachSocket> _socketList = new List<AttachSocket>();
         private readonly HashSet<GrabbableItem> _freeAttachedItems = new HashSet<GrabbableItem>();
+
+        public IReadOnlyCollection<GrabbableItem> AttachedItems => _freeAttachedItems;
 
         public bool IsTrunkUpright { get; private set; }
         public bool IsStarPlaced { get; private set; }
@@ -21,6 +24,10 @@ namespace ChristmasTree
         public int FilledBranchSockets { get; private set; }
         public int FilledBaubles { get; private set; }
         public int FilledFairyLights { get; private set; }
+        public int AccuratePlacements { get; private set; }
+        public int TotalTrackedPlacements { get; private set; }
+        public float TreeAccuracy01 { get; private set; } = 1f;
+        public int TreeAccuracyPercent => Mathf.Clamp(Mathf.RoundToInt(TreeAccuracy01 * 100f), 0, 100);
 
         public event Action OnStateChanged;
         public event Action<float> OnTreeBumped;
@@ -159,39 +166,22 @@ namespace ChristmasTree
 
         private void RecalculateCounts()
         {
-            int totalBranches = 0;
             int filledBranches = 0;
             int baubles = 0;
             int lights = 0;
             bool starPlaced = false;
-
-            for (int i = 0; i < _socketList.Count; i++)
-            {
-                AttachSocket s = _socketList[i];
-                switch (s.SocketType)
-                {
-                    case SocketType.BranchLarge:
-                    case SocketType.BranchMedium:
-                    case SocketType.BranchSmall:
-                        totalBranches++;
-                        if (!s.IsEmpty) filledBranches++;
-                        break;
-                    case SocketType.Bauble:
-                        if (!s.IsEmpty) baubles++;
-                        break;
-                    case SocketType.FairyLights:
-                        if (!s.IsEmpty) lights++;
-                        break;
-                    case SocketType.StarTopper:
-                        if (!s.IsEmpty) starPlaced = true;
-                        break;
-                }
-            }
+            int totalTracked = 0;
+            int accurate = 0;
+            TreePlacementZoneController zoneCtrl = TreePlacementZoneController.Instance;
 
             foreach (var item in _freeAttachedItems)
             {
                 if (item == null)
                     continue;
+                totalTracked++;
+                if (zoneCtrl == null || zoneCtrl.IsItemInHighlightedZone(item))
+                    accurate++;
+
                 switch (item.Category)
                 {
                     case ItemCategory.Branch:
@@ -209,11 +199,14 @@ namespace ChristmasTree
                 }
             }
 
-            TotalBranchSockets = totalBranches;
+            TotalBranchSockets = Mathf.Max(1, targetBranchCount);
             FilledBranchSockets = filledBranches;
             FilledBaubles = baubles;
             FilledFairyLights = lights;
             IsStarPlaced = starPlaced;
+            TotalTrackedPlacements = totalTracked;
+            AccuratePlacements = accurate;
+            TreeAccuracy01 = totalTracked > 0 ? (float)accurate / totalTracked : 1f;
         }
     }
 }

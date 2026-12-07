@@ -32,6 +32,7 @@ namespace ChristmasTree
         private readonly List<Vector3> _placedWorldPoints = new List<Vector3>(16);
         private readonly List<Vector3> _previewPointsBuffer = new List<Vector3>(17);
         private readonly List<Vector3> _localPointsBuffer = new List<Vector3>(16);
+        private readonly HashSet<GrabbableItem> _anchoredBranches = new HashSet<GrabbableItem>();
 
         private Transform _firstSurface;
         private float _usedLength;
@@ -65,10 +66,23 @@ namespace ChristmasTree
                 _networkSync.RequestResetToSpool();
         }
 
+        public bool IsAnchoredToBranch(GrabbableItem branch)
+        {
+            return branch != null && _anchoredBranches.Contains(branch);
+        }
+
+        public void OnDetachedToLoose()
+        {
+            ResetToSpoolVisual();
+            if (_networkSync != null && _networkSync.IsSpawned)
+                _networkSync.RequestResetToSpool();
+        }
+
         public void ResetToSpoolVisual()
         {
             IsPlacing = false;
             _placedWorldPoints.Clear();
+            _anchoredBranches.Clear();
             _firstSurface = null;
             _usedLength = 0f;
             _hasSmoothedPreview = false;
@@ -101,6 +115,13 @@ namespace ChristmasTree
         {
             if (_fairyLights == null)
                 _fairyLights = GetComponent<ProceduralFairyLights>();
+
+            if (hitSurface != null)
+            {
+                GrabbableItem branch = hitSurface.GetComponentInParent<GrabbableItem>();
+                if (branch != null && branch.Category == ItemCategory.Branch)
+                    _anchoredBranches.Add(branch);
+            }
 
             if (_placedWorldPoints.Count == 0)
             {

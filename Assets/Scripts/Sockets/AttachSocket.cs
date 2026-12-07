@@ -108,18 +108,9 @@ namespace ChristmasTree
 
         public void SetHighlightState(SocketHighlight state)
         {
-            _highlightState = state;
-            if (indicatorRenderer == null)
-                return;
-
-            if (state == SocketHighlight.Hidden || !IsAvailable || !IsEmpty)
-            {
+            _highlightState = SocketHighlight.Hidden;
+            if (indicatorRenderer != null)
                 indicatorRenderer.enabled = false;
-                return;
-            }
-
-            indicatorRenderer.enabled = true;
-            ApplyHighlightVisual(Time.time);
         }
 
         private void Update()

@@ -398,6 +398,9 @@ namespace ChristmasTree
             transform.SetParent(null, true);
             ApplyPortableBranchScale(wasAttached);
 
+            if (TryGetComponent<FairyLightSpool>(out FairyLightSpool spool))
+                spool.OnDetachedToLoose();
+
             if (_presentSettler != null)
                 _presentSettler.ResetSettle();
 
@@ -512,20 +515,46 @@ namespace ChristmasTree
         public void ForcePopLoose()
         {
             Vector3 popVel = new Vector3(Random.Range(-1.4f, 1.4f), 2.2f, Random.Range(-1.4f, 1.4f));
-            ReleaseLoose(popVel, Random.insideUnitSphere * 3f);
+            Vector3 popAng = Random.insideUnitSphere * 3f;
+            if (TryGetComponent<ChristmasTree.Networking.NetworkGrabbable>(out var netItem) && netItem.IsSpawned)
+                netItem.RequestRelease(popVel, popAng);
+            if (State != ItemState.Loose)
+                ReleaseLoose(popVel, popAng);
         }
 
         private void PopAttachedChildren()
         {
-            if (childSockets == null)
-                return;
-
-            for (int i = 0; i < childSockets.Length; i++)
+            if (childSockets != null)
             {
-                if (childSockets[i] != null && childSockets[i].Occupant != null)
+                for (int i = 0; i < childSockets.Length; i++)
                 {
-                    GrabbableItem child = childSockets[i].Occupant;
+                    if (childSockets[i] != null && childSockets[i].Occupant != null)
+                        childSockets[i].Occupant.ForcePopLoose();
+                }
+            }
+
+            GrabbableItem[] nested = GetComponentsInChildren<GrabbableItem>(true);
+            for (int i = 0; i < nested.Length; i++)
+            {
+                GrabbableItem child = nested[i];
+                if (child != null && child != this && child.State == ItemState.Attached)
                     child.ForcePopLoose();
+            }
+
+            if (category == ItemCategory.Branch)
+            {
+                if (_tracker == null)
+                    _tracker = FindAnyObjectByType<TreeStateTracker>();
+                if (_tracker != null)
+                {
+                    var anchoredSpools = new System.Collections.Generic.List<GrabbableItem>();
+                    foreach (GrabbableItem attached in _tracker.AttachedItems)
+                    {
+                        if (attached != null && attached != this && attached.TryGetComponent<FairyLightSpool>(out var spool) && spool.IsAnchoredToBranch(this))
+                            anchoredSpools.Add(attached);
+                    }
+                    for (int i = 0; i < anchoredSpools.Count; i++)
+                        anchoredSpools[i].ForcePopLoose();
                 }
             }
         }

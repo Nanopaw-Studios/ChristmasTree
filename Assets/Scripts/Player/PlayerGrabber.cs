@@ -54,6 +54,10 @@ namespace ChristmasTree
         private Vector3 _overrideIkTarget;
         private float _overrideIkWeight;
         private float _upgradeReachMultiplier = 1f;
+        private readonly RaycastHit[] _surfaceHitBuffer = new RaycastHit[32];
+        private bool _aimingAtInvalidTreeSurface;
+        private string _invalidSurfaceReason;
+        private bool _freeAttachInHighlightedZone;
 
         public void SetUpgradeReachMultiplier(float multiplier) => _upgradeReachMultiplier = Mathf.Clamp(multiplier, 0.5f, 3.0f);
 
@@ -74,6 +78,7 @@ namespace ChristmasTree
         {
             ReleaseTowedSled();
             SetHoveredOutline(null);
+            TreePlacementZoneController.Instance?.ClearHighlight();
         }
 
         private void SetHoveredOutline(Outline next)
@@ -325,10 +330,14 @@ namespace ChristmasTree
                     else
                     {
                         CurrentPrompt = (_targetedSocket != null || _hasFreeAttach)
-                            ? $"Release [LMB / E] Attach {_heldItem.DisplayName}"
-                            : (_targetedSaplingPlot != null
-                                ? $"Release [LMB / E] Plant {_heldItem.DisplayName}"
-                                : $"Holding {_heldItem.DisplayName} — [LMB / E] Drop | [RMB] Throw | [Scroll] Distance");
+                            ? (_freeAttachInHighlightedZone || _targetedSocket != null
+                                ? $"Release [LMB / E] Attach {_heldItem.DisplayName}"
+                                : $"Release [LMB / E] Attach {_heldItem.DisplayName} (Off-Zone)")
+                            : (_aimingAtInvalidTreeSurface
+                                ? _invalidSurfaceReason
+                                : (_targetedSaplingPlot != null
+                                    ? $"Release [LMB / E] Plant {_heldItem.DisplayName}"
+                                    : $"Holding {_heldItem.DisplayName} — [LMB / E] Drop | [RMB] Throw | [Scroll] Distance"));
                         HasInteractTarget = true;
 
                         if (throwDown)
@@ -613,11 +622,15 @@ namespace ChristmasTree
             _targetedSocket = null;
             _hasFreeAttach = false;
             _freeAttachParent = null;
+            _freeAttachInHighlightedZone = false;
+            _aimingAtInvalidTreeSurface = false;
+            _invalidSurfaceReason = string.Empty;
             _targetedSaplingPlot = null;
             _targetedToolTarget = null;
 
             if (_heldItem == null || playerCamera == null)
             {
+                TreePlacementZoneController.Instance?.ClearHighlight();
                 if (_ghostPreviewObj != null)
                     _ghostPreviewObj.SetActive(false);
                 return;
@@ -625,19 +638,21 @@ namespace ChristmasTree
 
             if (_heldItem.TryGetComponent<SaplingItem>(out _))
             {
+                TreePlacementZoneController.Instance?.ClearHighlight();
                 UpdateSaplingPlotDiscovery();
                 return;
             }
 
             if (_heldItem.TryGetComponent<NurseryTool>(out NurseryTool tool))
             {
+                TreePlacementZoneController.Instance?.ClearHighlight();
                 if (_ghostPreviewObj != null)
                     _ghostPreviewObj.SetActive(false);
                 UpdateToolTargetDiscovery(tool);
                 return;
             }
 
-            UpdateSocketDiscovery();
+            UpdateSurfacePlacementDiscovery();
         }
 
         private void UpdateSaplingPlotDiscovery()
@@ -797,86 +812,111 @@ namespace ChristmasTree
             }
         }
 
-        private void UpdateSocketDiscovery()
+        private void UpdateSurfacePlacementDiscovery()
         {
-            if (_heldItem == null || _heldItem.SocketType == SocketType.None || treeState == null || playerCamera == null)
+            TreePlacementZoneController zoneCtrl = TreePlacementZoneController.Instance;
+            if (zoneCtrl == null || _heldItem == null || _heldItem.SocketType == SocketType.None || treeState == null || playerCamera == null)
             {
+                zoneCtrl?.ClearHighlight();
                 if (_ghostPreviewObj != null)
                     _ghostPreviewObj.SetActive(false);
                 return;
             }
 
-            IReadOnlyList<AttachSocket> all = treeState.GetAllSockets();
-            Vector3 camPos = playerCamera.transform.position;
-            Vector3 camFwd = playerCamera.transform.forward;
-            Vector3 itemPos = _heldItem.transform.position;
+            bool hasClosestHit = TryRaycastTreeSurface(
+                playerCamera.transform.position,
+                playerCamera.transform.forward,
+                treeAttachReach * _upgradeReachMultiplier + 6f,
+                out RaycastHit closestHit);
 
-            float bestScore = float.MaxValue;
-            AttachSocket bestSocket = null;
-
-            for (int i = 0; i < all.Count; i++)
+            if (!treeState.IsTrunkUpright)
             {
-                AttachSocket sock = all[i];
-                if (sock == null || !sock.CanAccept(_heldItem))
-                    continue;
-
-                Vector3 sockPos = sock.AttachPoint.position;
-                float distToItem = Vector3.Distance(sockPos, itemPos);
-                float distToCam = Vector3.Distance(sockPos, camPos);
-
-                if (distToCam <= 35.0f)
-                {
-                    sock.SetHighlightState(SocketHighlight.Subtle);
-                    _highlightedSockets.Add(sock);
-                }
-
-                Vector3 dir = (sockPos - camPos).normalized;
-                float angle = Vector3.Angle(camFwd, dir);
-
-                bool withinReach = distToItem <= socketSnapRadius || (distToCam <= treeAttachReach + 4.0f && angle <= 20f);
-                if (withinReach)
-                {
-                    float score = angle * 0.06f + distToItem;
-                    if (score < bestScore)
-                    {
-                        bestScore = score;
-                        bestSocket = sock;
-                    }
-                }
-            }
-
-            if (bestSocket != null)
-            {
-                _targetedSocket = bestSocket;
-                _targetedSocket.SetHighlightState(SocketHighlight.Targeted);
-                if (!_highlightedSockets.Contains(_targetedSocket))
-                    _highlightedSockets.Add(_targetedSocket);
-
+                zoneCtrl.ClearHighlight();
                 if (_ghostPreviewObj != null)
+                    _ghostPreviewObj.SetActive(false);
+
+                if (hasClosestHit && zoneCtrl.IsTreeSurfaceCollider(closestHit.collider))
                 {
-                    _ghostPreviewObj.SetActive(true);
-                    _ghostPreviewObj.transform.localScale = Vector3.one;
-                    _ghostPreviewObj.transform.SetPositionAndRotation(
-                        _targetedSocket.AttachPoint.position,
-                        _targetedSocket.AttachPoint.rotation);
+                    _aimingAtInvalidTreeSurface = true;
+                    _invalidSurfaceReason = "Raise the tree trunk first";
                 }
                 return;
             }
 
-            if (treeState.IsTrunkUpright && TryFindFreeTreeSurface(camPos, camFwd, out _freeAttachParent, out _freeAttachPos, out _freeAttachRot))
+            if (hasClosestHit && zoneCtrl.EvaluateSurfaceHit(_heldItem, closestHit, out _freeAttachParent, out _freeAttachPos, out _freeAttachRot, out _freeAttachInHighlightedZone))
             {
                 _hasFreeAttach = true;
+                zoneCtrl.UpdateHighlight(_heldItem, _freeAttachInHighlightedZone, _freeAttachPos);
+
                 if (_ghostPreviewObj != null)
                 {
                     _ghostPreviewObj.SetActive(true);
                     _ghostPreviewObj.transform.localScale = Vector3.one;
                     _ghostPreviewObj.transform.SetPositionAndRotation(_freeAttachPos, _freeAttachRot);
                 }
+                return;
             }
-            else if (_ghostPreviewObj != null)
-            {
+
+            zoneCtrl.UpdateHighlight(_heldItem, false, Vector3.zero);
+            if (_ghostPreviewObj != null)
                 _ghostPreviewObj.SetActive(false);
+        }
+
+        private bool TryRaycastTreeSurface(Vector3 origin, Vector3 dir, float maxDistance, out RaycastHit closestHit)
+        {
+            closestHit = default;
+            Ray ray = new Ray(origin, dir);
+            int count = Physics.RaycastNonAlloc(ray, _surfaceHitBuffer, maxDistance, ~(1 << 2), QueryTriggerInteraction.Collide);
+            if (count <= 0)
+                return false;
+
+            // Sort hits front-to-back in-place (zero allocation)
+            for (int i = 1; i < count; i++)
+            {
+                RaycastHit key = _surfaceHitBuffer[i];
+                int j = i - 1;
+                while (j >= 0 && _surfaceHitBuffer[j].distance > key.distance)
+                {
+                    _surfaceHitBuffer[j + 1] = _surfaceHitBuffer[j];
+                    j--;
+                }
+                _surfaceHitBuffer[j + 1] = key;
             }
+
+            TreePlacementZoneController zoneCtrl = TreePlacementZoneController.Instance;
+            for (int i = 0; i < count; i++)
+            {
+                RaycastHit candidate = _surfaceHitBuffer[i];
+                Collider c = candidate.collider;
+                if (c == null || IsPlayerCollider(c) || (_heldItem != null && c.transform.IsChildOf(_heldItem.transform)))
+                    continue;
+                if (c.GetComponentInParent<AttachSocket>() != null)
+                    continue;
+                if (c.isTrigger && c.gameObject.name == "TreeBumpTrigger")
+                    continue;
+
+                if (zoneCtrl != null)
+                {
+                    GrabbableItem branch = c.GetComponentInParent<GrabbableItem>();
+                    if (branch != null && branch.Category == ItemCategory.Branch && branch.State == GrabbableItem.ItemState.Attached)
+                    {
+                        if (zoneCtrl.TryRefineBranchRayHit(branch, ray, maxDistance, out Vector3 exactPt, out Vector3 exactNorm))
+                        {
+                            candidate.point = exactPt;
+                            candidate.normal = exactNorm;
+                            candidate.distance = Vector3.Distance(origin, exactPt);
+                            closestHit = candidate;
+                            return true;
+                        }
+                        continue;
+                    }
+                }
+
+                closestHit = candidate;
+                return true;
+            }
+
+            return false;
         }
 
         private void UpdateFairyLightSpoolPlacement(FairyLightSpool spool, bool primaryDown, bool throwDown)
@@ -941,26 +981,25 @@ namespace ChristmasTree
             if (playerCamera == null)
                 return false;
 
-            Ray ray = new Ray(playerCamera.transform.position, playerCamera.transform.forward);
-            RaycastHit[] hits = Physics.RaycastAll(ray, treeAttachReach + 6f, ~(1 << 2), QueryTriggerInteraction.Ignore);
-            float bestDist = float.MaxValue;
-            RaycastHit bestHit = default;
-            bool found = false;
+            TreePlacementZoneController zoneCtrl = TreePlacementZoneController.Instance;
+            bool hasHit = TryRaycastTreeSurface(
+                playerCamera.transform.position,
+                playerCamera.transform.forward,
+                treeAttachReach * _upgradeReachMultiplier + 6f,
+                out RaycastHit bestHit);
 
-            for (int i = 0; i < hits.Length; i++)
+            if (zoneCtrl != null)
             {
-                Collider c = hits[i].collider;
-                if (c == null || IsPlayerCollider(c) || (_heldItem != null && c.transform.IsChildOf(_heldItem.transform)))
-                    continue;
-                if (hits[i].distance < bestDist)
+                if (hasHit && zoneCtrl.EvaluateSurfaceHit(_heldItem, bestHit, out surfaceParent, out hitPoint, out _, out bool inZone))
                 {
-                    bestDist = hits[i].distance;
-                    bestHit = hits[i];
-                    found = true;
+                    zoneCtrl.UpdateHighlight(_heldItem, inZone, hitPoint);
+                    return true;
                 }
+                zoneCtrl.UpdateHighlight(_heldItem, false, Vector3.zero);
+                return false;
             }
 
-            if (!found)
+            if (!hasHit)
                 return false;
 
             surfaceParent = bestHit.collider.transform;
@@ -1002,64 +1041,19 @@ namespace ChristmasTree
                 ChristmasAudio.Instance.PlayAttach(item.Category);
         }
 
-        private bool TryFindFreeTreeSurface(Vector3 camPos, Vector3 camFwd, out Transform parentTf, out Vector3 pos, out Quaternion rot)
-        {
-            parentTf = null;
-            pos = Vector3.zero;
-            rot = Quaternion.identity;
-
-            Ray ray = new Ray(camPos, camFwd);
-            RaycastHit[] hits = Physics.RaycastAll(ray, treeAttachReach + 6f, ~(1 << 2), QueryTriggerInteraction.Collide);
-            float bestDist = float.MaxValue;
-            RaycastHit bestHit = default;
-            bool found = false;
-
-            for (int i = 0; i < hits.Length; i++)
-            {
-                Collider c = hits[i].collider;
-                if (c == null || IsPlayerCollider(c) || c.transform.IsChildOf(_heldItem.transform))
-                    continue;
-                if (!c.transform.IsChildOf(treeState.transform))
-                    continue;
-                if (hits[i].distance < bestDist)
-                {
-                    bestDist = hits[i].distance;
-                    bestHit = hits[i];
-                    found = true;
-                }
-            }
-
-            if (!found)
-                return false;
-
-            parentTf = bestHit.collider.transform;
-            Vector3 normal = bestHit.normal.sqrMagnitude > 0.001f ? bestHit.normal.normalized : Vector3.up;
-
-            switch (_heldItem.Category)
-            {
-                case ItemCategory.Branch:
-                    pos = bestHit.point;
-                    rot = Quaternion.LookRotation(normal, Vector3.up) * Quaternion.Euler(10f, 0f, 0f);
-                    break;
-                case ItemCategory.FairyLights:
-                    pos = bestHit.point + normal * 0.15f;
-                    rot = Quaternion.LookRotation(normal, Vector3.up);
-                    break;
-                default:
-                    pos = bestHit.point;
-                    rot = Quaternion.identity;
-                    break;
-            }
-            return true;
-        }
-
         private void ReleaseOrAttachHeldItem()
         {
             if (_heldItem == null)
                 return;
 
+            if (_aimingAtInvalidTreeSurface)
+            {
+                if (ChristmasAudio.Instance != null)
+                    ChristmasAudio.Instance.PlaySwitchLocked();
+                return;
+            }
+
             GrabbableItem item = _heldItem;
-            AttachSocket target = _targetedSocket;
             TreeGrowPlot saplingPlot = _targetedSaplingPlot;
             bool freeAttach = _hasFreeAttach;
             Transform freeParent = _freeAttachParent;
@@ -1087,20 +1081,6 @@ namespace ChristmasTree
                     attachSparkleFx.transform.position = saplingPlot.SaplingAttachPoint.position;
                     attachSparkleFx.Play();
                 }
-            }
-            else if (target != null && target.CanAccept(item))
-            {
-                if (isNet)
-                    netItem.RequestAttachSocket(target);
-                item.AttachTo(target);
-                if (attachSparkleFx != null)
-                {
-                    attachSparkleFx.transform.position = target.AttachPoint.position;
-                    attachSparkleFx.Play();
-                }
-                if (ChristmasAudio.Instance != null)
-                    ChristmasAudio.Instance.PlayAttach(item.Category);
-                playerController?.AddCameraShake(0.045f);
             }
             else if (freeAttach && freeParent != null)
             {
@@ -1226,7 +1206,13 @@ namespace ChristmasTree
         private void ClearSocketVisuals()
         {
             ClearHighlightsOnly();
+            TreePlacementZoneController.Instance?.ClearHighlight();
             _targetedSocket = null;
+            _hasFreeAttach = false;
+            _freeAttachParent = null;
+            _freeAttachInHighlightedZone = false;
+            _aimingAtInvalidTreeSurface = false;
+            _invalidSurfaceReason = string.Empty;
             _targetedSaplingPlot = null;
             _targetedToolTarget = null;
             DestroyGhostPreview();

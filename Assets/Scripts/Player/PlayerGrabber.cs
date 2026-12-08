@@ -518,6 +518,20 @@ namespace ChristmasTree
             }
         }
 
+        private Vector3 GetInteractionOrigin()
+        {
+            if (holdOrigin != null)
+                return holdOrigin.position;
+            return playerCamera != null ? playerCamera.transform.position : transform.position;
+        }
+
+        private float GetEffectiveRayReach(float baseReach)
+        {
+            if (playerCamera == null || playerController == null || !playerController.IsThirdPerson)
+                return baseReach;
+            return baseReach + Vector3.Distance(playerCamera.transform.position, GetInteractionOrigin());
+        }
+
         private bool FindTarget(out RaycastHit bestHit)
         {
             bestHit = default;
@@ -525,20 +539,45 @@ namespace ChristmasTree
                 return false;
 
             int layerMask = ~(1 << 2);
+            float baseReach = reachDistance * _upgradeReachMultiplier;
+            float rayReach = GetEffectiveRayReach(baseReach);
+            Vector3 originPos = GetInteractionOrigin();
             Ray ray = new Ray(playerCamera.transform.position, playerCamera.transform.forward);
-            if (Physics.Raycast(ray, out bestHit, reachDistance * _upgradeReachMultiplier, layerMask, QueryTriggerInteraction.Collide))
+
+            RaycastHit[] directHits = Physics.RaycastAll(ray, rayReach, layerMask, QueryTriggerInteraction.Collide);
+            System.Array.Sort(directHits, (a, b) => a.distance.CompareTo(b.distance));
+            for (int i = 0; i < directHits.Length; i++)
             {
-                if (!IsPlayerCollider(bestHit.collider) && IsValidTargetCollider(bestHit.collider))
-                    return true;
+                Collider col = directHits[i].collider;
+                if (col == null || IsPlayerCollider(col) || SnowCoverageManager.IsExclusionCollider(col))
+                    continue;
+
+                if (IsValidTargetCollider(col))
+                {
+                    if (Vector3.Distance(directHits[i].point, originPos) <= baseReach + 0.75f
+                        && Vector3.Dot(directHits[i].point - originPos, ray.direction) >= -0.35f)
+                    {
+                        bestHit = directHits[i];
+                        return true;
+                    }
+                    continue;
+                }
+
+                if (!col.isTrigger)
+                    break;
             }
 
-            RaycastHit[] hits = Physics.SphereCastAll(ray, 0.18f, reachDistance, layerMask, QueryTriggerInteraction.Collide);
+            RaycastHit[] hits = Physics.SphereCastAll(ray, 0.18f, rayReach, layerMask, QueryTriggerInteraction.Collide);
             float closest = float.MaxValue;
             bool found = false;
             for (int i = 0; i < hits.Length; i++)
             {
                 Collider col = hits[i].collider;
-                if (IsPlayerCollider(col) || !IsValidTargetCollider(col))
+                if (col == null || IsPlayerCollider(col) || SnowCoverageManager.IsExclusionCollider(col) || !IsValidTargetCollider(col))
+                    continue;
+                if (Vector3.Distance(hits[i].point, originPos) > baseReach + 0.75f)
+                    continue;
+                if (Vector3.Dot(hits[i].point - originPos, ray.direction) < -0.35f)
                     continue;
 
                 if (hits[i].distance < closest)
@@ -718,23 +757,36 @@ namespace ChristmasTree
         {
             Ray ray = new Ray(playerCamera.transform.position, playerCamera.transform.forward);
             int mask = ~(1 << 2);
+            float baseReach = reachDistance * _upgradeReachMultiplier;
+            float rayReach = GetEffectiveRayReach(baseReach);
+            Vector3 originPos = GetInteractionOrigin();
 
-            if (Physics.Raycast(ray, out RaycastHit directHit, reachDistance, mask, QueryTriggerInteraction.Collide))
+            RaycastHit[] directHits = Physics.RaycastAll(ray, rayReach, mask, QueryTriggerInteraction.Collide);
+            System.Array.Sort(directHits, (a, b) => a.distance.CompareTo(b.distance));
+            for (int i = 0; i < directHits.Length; i++)
             {
-                if (TryExtractToolTarget(tool, directHit.collider, directHit.point, out Component target))
+                Collider col = directHits[i].collider;
+                if (col == null || IsPlayerCollider(col) || SnowCoverageManager.IsExclusionCollider(col) || (_heldItem != null && col.transform.IsChildOf(_heldItem.transform)))
+                    continue;
+                if (Vector3.Distance(directHits[i].point, originPos) <= baseReach + 0.75f
+                    && TryExtractToolTarget(tool, col, directHits[i].point, out Component target))
                 {
                     AssignToolTarget(target);
                     return;
                 }
+                if (!col.isTrigger)
+                    break;
             }
 
-            RaycastHit[] hits = Physics.SphereCastAll(ray, 0.24f, reachDistance, mask, QueryTriggerInteraction.Collide);
+            RaycastHit[] hits = Physics.SphereCastAll(ray, 0.24f, rayReach, mask, QueryTriggerInteraction.Collide);
             float closest = float.MaxValue;
             Component bestTarget = null;
             for (int i = 0; i < hits.Length; i++)
             {
                 Collider col = hits[i].collider;
                 if (col == null || hits[i].distance >= closest)
+                    continue;
+                if (Vector3.Distance(hits[i].point, originPos) > baseReach + 0.75f)
                     continue;
                 if (TryExtractToolTarget(tool, col, hits[i].point, out Component candidate))
                 {

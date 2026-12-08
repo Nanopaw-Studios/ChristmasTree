@@ -331,16 +331,19 @@ namespace ChristmasTree.Networking
                 case NetAttachMode.Loose:
                     rb.isKinematic = !IsServerInitialized;
                     rb.useGravity = IsServerInitialized;
+                    rb.interpolation = rb.isKinematic ? RigidbodyInterpolation.None : RigidbodyInterpolation.Interpolate;
                     break;
 
                 case NetAttachMode.Held:
                     rb.isKinematic = !IsOwner;
                     rb.useGravity = false;
+                    rb.interpolation = rb.isKinematic ? RigidbodyInterpolation.None : RigidbodyInterpolation.Interpolate;
                     break;
 
                 case NetAttachMode.Socket:
                 case NetAttachMode.FreeSurface:
                     rb.isKinematic = true;
+                    rb.interpolation = RigidbodyInterpolation.None;
                     break;
             }
         }

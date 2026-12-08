@@ -15,13 +15,13 @@ namespace ChristmasTree.Networking
         [SerializeField] private AudioListener playerAudioListener;
 
         private static readonly SyncTypeSettings ReliablePlayerSync = new SyncTypeSettings(
-            WritePermission.ClientUnsynchronized,
+            WritePermission.ServerOnly,
             ReadPermission.Observers,
             0.1f,
             Channel.Reliable);
 
         private static readonly SyncTypeSettings UnreliablePoseSync = new SyncTypeSettings(
-            WritePermission.ClientUnsynchronized,
+            WritePermission.ServerOnly,
             ReadPermission.Observers,
             0.04f,
             Channel.Unreliable);
@@ -46,6 +46,10 @@ namespace ChristmasTree.Networking
         public readonly SyncVar<Vector3> SyncedIkTarget = new SyncVar<Vector3>(UnreliablePoseSync);
 
         private bool _lastAppliedRagdoll;
+        private bool _lastSentRagdoll;
+        private bool _hasSnappedRemotePos;
+        private float _remoteYaw;
+        private float _remotePitch;
         private bool _remoteJumpTriggered;
         private float _nextPoseSendTime;
         private bool _initialWakeTriggered;
@@ -113,7 +117,7 @@ namespace ChristmasTree.Networking
                 string localName = SteamLobbyManager.Instance != null
                     ? SteamLobbyManager.Instance.LocalSteamName
                     : $"Elf {OwnerId}";
-                PlayerName.Value = localName;
+                SetPlayerName(localName);
 
                 var hud = FindAnyObjectByType<PrototypeHUD>();
                 if (hud != null)
@@ -146,8 +150,16 @@ namespace ChristmasTree.Networking
                     {
                         activeRagdoll.RagdollHips.isKinematic = true;
                         activeRagdoll.RagdollHips.useGravity = false;
+                        if (SyncedHipsPos.Value.sqrMagnitude > 0.0001f)
+                        {
+                            activeRagdoll.RagdollHips.position = SyncedHipsPos.Value;
+                            activeRagdoll.RagdollHips.rotation = SyncedHipsRot.Value;
+                            _hasSnappedRemotePos = true;
+                        }
                     }
                 }
+                _remoteYaw = SyncedYaw.Value;
+                _remotePitch = SyncedPitch.Value;
             }
         }
 
@@ -218,51 +230,127 @@ namespace ChristmasTree.Networking
             }
         }
 
+        private void SetPlayerName(string playerName)
+        {
+            if (IsServerInitialized)
+                PlayerName.Value = playerName;
+            else
+                SubmitNameServerRpc(playerName);
+        }
+
         private void PushOwnerState()
         {
-            if (activeRagdoll.RagdollHips != null)
-            {
-                SyncedHipsPos.Value = activeRagdoll.RagdollHips.position;
-                SyncedHipsRot.Value = activeRagdoll.RagdollHips.rotation;
-            }
+            Vector3 hipsPos = activeRagdoll.RagdollHips != null ? activeRagdoll.RagdollHips.position : transform.position;
+            Quaternion hipsRot = activeRagdoll.RagdollHips != null ? activeRagdoll.RagdollHips.rotation : transform.rotation;
 
-            if (playerController != null)
-            {
-                SyncedYaw.Value = playerController.Yaw;
-                SyncedPitch.Value = playerController.Pitch;
-                SyncedSpeed.Value = playerController.NormalizedSpeed;
-                SyncedGrounded.Value = playerController.IsGrounded;
-                SyncedCarrying.Value = playerController.IsCarrying;
-                SyncedRagdolled.Value = playerController.IsRagdolled;
-            }
+            float yaw = playerController != null ? playerController.Yaw : transform.eulerAngles.y;
+            float pitch = playerController != null ? playerController.Pitch : 0f;
+            float speed = playerController != null ? playerController.NormalizedSpeed : 0f;
+            bool grounded = playerController == null || playerController.IsGrounded;
+            bool carrying = playerController != null && playerController.IsCarrying;
+            bool ragdolled = playerController != null && playerController.IsRagdolled;
 
-            if (playerGrabber != null)
+            float ikWeight = playerGrabber != null ? playerGrabber.DesiredIkWeight : 0f;
+            Vector3 ikTarget = playerGrabber != null ? playerGrabber.IkTargetWorldPosition : Vector3.zero;
+
+            if (IsServerInitialized)
             {
-                SyncedIkWeight.Value = playerGrabber.DesiredIkWeight;
-                SyncedIkTarget.Value = playerGrabber.IkTargetWorldPosition;
+                ApplyServerPose(hipsPos, hipsRot, yaw, pitch, speed, grounded, carrying, ikWeight, ikTarget);
+                if (SyncedRagdolled.Value != ragdolled)
+                    SyncedRagdolled.Value = ragdolled;
             }
+            else
+            {
+                SubmitPoseServerRpc(hipsPos, hipsRot, yaw, pitch, speed, grounded, carrying, ikWeight, ikTarget, Channel.Unreliable);
+                if (ragdolled != _lastSentRagdoll)
+                {
+                    _lastSentRagdoll = ragdolled;
+                    SubmitRagdollServerRpc(ragdolled);
+                }
+            }
+        }
+
+        private void ApplyServerPose(
+            Vector3 hipsPos,
+            Quaternion hipsRot,
+            float yaw,
+            float pitch,
+            float speed,
+            bool grounded,
+            bool carrying,
+            float ikWeight,
+            Vector3 ikTarget)
+        {
+            SyncedHipsPos.Value = hipsPos;
+            SyncedHipsRot.Value = hipsRot;
+            SyncedYaw.Value = yaw;
+            SyncedPitch.Value = pitch;
+            SyncedSpeed.Value = speed;
+            SyncedGrounded.Value = grounded;
+            SyncedCarrying.Value = carrying;
+            SyncedIkWeight.Value = ikWeight;
+            SyncedIkTarget.Value = ikTarget;
+        }
+
+        [ServerRpc]
+        private void SubmitNameServerRpc(string playerName)
+        {
+            PlayerName.Value = playerName;
+        }
+
+        [ServerRpc]
+        private void SubmitPoseServerRpc(
+            Vector3 hipsPos,
+            Quaternion hipsRot,
+            float yaw,
+            float pitch,
+            float speed,
+            bool grounded,
+            bool carrying,
+            float ikWeight,
+            Vector3 ikTarget,
+            Channel channel = Channel.Unreliable)
+        {
+            ApplyServerPose(hipsPos, hipsRot, yaw, pitch, speed, grounded, carrying, ikWeight, ikTarget);
+        }
+
+        [ServerRpc]
+        private void SubmitRagdollServerRpc(bool ragdolled)
+        {
+            SyncedRagdolled.Value = ragdolled;
         }
 
         private void ApplyRemoteState()
         {
             Rigidbody hips = activeRagdoll.RagdollHips;
+            float t = Mathf.Clamp01(Time.deltaTime * 18f);
             if (hips != null)
             {
                 Vector3 targetPos = SyncedHipsPos.Value;
                 Quaternion targetRot = SyncedHipsRot.Value;
-                if (targetPos.sqrMagnitude > 0.0001f || hips.position.sqrMagnitude > 0.0001f)
+                if (targetPos.sqrMagnitude > 0.0001f)
                 {
-                    float t = Mathf.Clamp01(Time.deltaTime * 18f);
-                    hips.position = Vector3.Lerp(hips.position, targetPos, t);
-                    if (targetRot.x != 0f || targetRot.y != 0f || targetRot.z != 0f || targetRot.w != 0f)
-                        hips.rotation = Quaternion.Slerp(hips.rotation, targetRot, t);
+                    if (!_hasSnappedRemotePos)
+                    {
+                        hips.position = targetPos;
+                        if (targetRot.x != 0f || targetRot.y != 0f || targetRot.z != 0f || targetRot.w != 0f)
+                            hips.rotation = targetRot;
+                        _hasSnappedRemotePos = true;
+                    }
+                    else
+                    {
+                        hips.position = Vector3.Lerp(hips.position, targetPos, t);
+                        if (targetRot.x != 0f || targetRot.y != 0f || targetRot.z != 0f || targetRot.w != 0f)
+                            hips.rotation = Quaternion.Slerp(hips.rotation, targetRot, t);
+                    }
                 }
             }
 
-            float yaw = SyncedYaw.Value;
-            activeRagdoll.SyncCloneToRagdoll(yaw);
+            _remoteYaw = Mathf.LerpAngle(_remoteYaw, SyncedYaw.Value, t);
+            _remotePitch = Mathf.Lerp(_remotePitch, SyncedPitch.Value, t);
+            activeRagdoll.SyncCloneToRagdoll(_remoteYaw);
 
-            Vector3 lookDir = Quaternion.Euler(SyncedPitch.Value, yaw, 0f) * Vector3.forward;
+            Vector3 lookDir = Quaternion.Euler(_remotePitch, _remoteYaw, 0f) * Vector3.forward;
             Vector3 headOrigin = activeRagdoll.RagdollHead != null
                 ? activeRagdoll.RagdollHead.position
                 : (hips != null ? hips.position + Vector3.up * 0.55f : transform.position + Vector3.up * 1.35f);

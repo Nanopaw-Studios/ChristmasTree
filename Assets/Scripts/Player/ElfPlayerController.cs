@@ -19,8 +19,11 @@ namespace ChristmasTree
         [SerializeField] private float fallRagdollSpeedThreshold = -24.0f;
         [SerializeField] private float ragdollRecoverTime = 1.0f;
         [SerializeField] private float mouseSensitivity = 0.16f;
-        [SerializeField] private Vector3 firstPersonOffset = new Vector3(0f, 0.08f, 0.24f);
+        [SerializeField] private float headEyeHeightOffset = 0.22f;
+        [SerializeField] private Vector3 firstPersonOffset = new Vector3(0f, 0.04f, 0.16f);
         [SerializeField] private Vector3 thirdPersonOffset = new Vector3(0.45f, 0.45f, -3.2f);
+        [SerializeField] private float thirdPersonCamRadius = 0.22f;
+        [SerializeField] private float thirdPersonWallPadding = 0.12f;
 
         [Header("Camera Feel")]
         [SerializeField] private float sprintFovBoost = 5.5f;
@@ -252,8 +255,10 @@ namespace ChristmasTree
 
         private void UpdateRagdollShadowMode()
         {
-            if (activeRagdoll != null)
-                activeRagdoll.SetFirstPersonShadowsOnly(!_thirdPerson && !IsRemoteProxy && !_sleepLocked);
+            if (activeRagdoll == null)
+                return;
+            bool isRemote = IsRemoteProxy || (TryGetComponent<ChristmasTree.Networking.NetworkElfPlayer>(out var netPlayer) && netPlayer.IsSpawned && !netPlayer.IsOwner);
+            activeRagdoll.SetFirstPersonShadowsOnly(!_thirdPerson && !isRemote && !_sleepLocked);
         }
 
         public void SetCarrying(bool carrying)
@@ -616,6 +621,8 @@ namespace ChristmasTree
             else
                 headPos = transform.position + Vector3.up * 1.35f;
 
+            headPos += Vector3.up * headEyeHeightOffset;
+
             float normSpeed = NormalizedSpeed;
             bool movingInFp = !_thirdPerson && _controlsEnabled && _isGrounded && !_isRagdolled && _moveInput.sqrMagnitude > 0.05f && normSpeed > 0.08f;
             _headbobWeight = Mathf.Lerp(_headbobWeight, movingInFp ? 1f : 0f, Time.deltaTime * 10f);
@@ -653,7 +660,9 @@ namespace ChristmasTree
                 {
                     float extraBack = _isCarrying ? Mathf.Clamp((_heldItemRadius - 0.8f) * 1.15f, 0f, 9.0f) : 0f;
                     Vector3 desiredOffset = thirdPersonOffset + new Vector3(0f, extraBack * 0.25f, -extraBack);
-                    cameraTransform.localPosition = Vector3.Lerp(cameraTransform.localPosition, desiredOffset, Time.deltaTime * 10f);
+                    Vector3 resolvedOffset = ResolveThirdPersonCollision(desiredOffset);
+                    float speed = resolvedOffset.sqrMagnitude < cameraTransform.localPosition.sqrMagnitude ? 28f : 10f;
+                    cameraTransform.localPosition = Vector3.Lerp(cameraTransform.localPosition, resolvedOffset, Time.deltaTime * speed);
                 }
                 else
                 {
@@ -667,6 +676,48 @@ namespace ChristmasTree
                 float sprintFov = (_controlsEnabled && _sprintHeld && _moveInput.sqrMagnitude > 0.05f && !_isRagdolled) ? sprintFovBoost : 0f;
                 _cachedCam.fieldOfView = Mathf.Lerp(_cachedCam.fieldOfView, _baseFov + extraFov + sprintFov, Time.deltaTime * 8f);
             }
+        }
+
+        private Vector3 ResolveThirdPersonCollision(Vector3 desiredLocalOffset)
+        {
+            Vector3 pivotPos = cameraPivot.position;
+            Vector3 desiredWorldPos = cameraPivot.TransformPoint(desiredLocalOffset);
+            Vector3 toCam = desiredWorldPos - pivotPos;
+            float desiredDist = toCam.magnitude;
+            if (desiredDist < 0.01f)
+                return desiredLocalOffset;
+
+            RaycastHit[] hits = Physics.SphereCastAll(
+                pivotPos,
+                thirdPersonCamRadius,
+                toCam / desiredDist,
+                desiredDist,
+                ~(1 << 2),
+                QueryTriggerInteraction.Ignore);
+
+            float minHitDist = desiredDist;
+            GrabbableItem heldItem = playerGrabber != null ? playerGrabber.HeldItem : null;
+            for (int i = 0; i < hits.Length; i++)
+            {
+                Collider col = hits[i].collider;
+                if (col == null || col.transform.IsChildOf(transform))
+                    continue;
+                if (SnowCoverageManager.IsExclusionCollider(col))
+                    continue;
+                if (heldItem != null && col.transform.IsChildOf(heldItem.transform))
+                    continue;
+                if (hits[i].distance <= 0.0001f && hits[i].point == Vector3.zero)
+                    continue;
+                if (hits[i].distance < minHitDist)
+                    minHitDist = hits[i].distance;
+            }
+
+            if (minHitDist < desiredDist)
+            {
+                float clampedDist = Mathf.Clamp(minHitDist - thirdPersonWallPadding, 0.25f, desiredDist);
+                return desiredLocalOffset * (clampedDist / desiredDist);
+            }
+            return desiredLocalOffset;
         }
     }
 }

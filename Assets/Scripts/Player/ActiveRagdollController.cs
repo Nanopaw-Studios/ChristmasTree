@@ -29,6 +29,8 @@ namespace ChristmasTree
         private Vector3[] _bindOffsetsFromHips;
         private Quaternion[] _bindRotsFromHips;
         private ActiveRagdollJoint[] _joints;
+        private TwoBoneIKConstraint[] _armIkConstraints;
+        private MultiAimConstraint _headAimConstraint;
         private bool[,] _adjacentPairs;
         private Quaternion _hipsBindOffset = Quaternion.identity;
 
@@ -69,6 +71,12 @@ namespace ChristmasTree
         {
             if (cloneRoot != null && cloneHips != null)
                 hipGroundOffset = Mathf.Max(0.65f, (cloneHips.position.y - cloneRoot.position.y) + 0.05f);
+            if (handIkRig != null)
+            {
+                _armIkConstraints = handIkRig.GetComponentsInChildren<TwoBoneIKConstraint>(true);
+                _headAimConstraint = handIkRig.GetComponentInChildren<MultiAimConstraint>(true);
+                handIkRig.weight = 1f;
+            }
             if (ragdollHips != null)
             {
                 _ragdollColliders = ragdollHips.GetComponentsInChildren<Collider>(true);
@@ -209,7 +217,17 @@ namespace ChristmasTree
 
             _currentIkWeight = Mathf.MoveTowards(_currentIkWeight, Mathf.Clamp01(targetIkWeight), Time.deltaTime * 10f);
             if (handIkRig != null)
-                handIkRig.weight = _currentIkWeight;
+                handIkRig.weight = IsLimp ? 0f : 1f;
+            if (_headAimConstraint != null)
+                _headAimConstraint.weight = IsLimp ? 0f : 0.85f;
+            if (_armIkConstraints != null)
+            {
+                for (int i = 0; i < _armIkConstraints.Length; i++)
+                {
+                    if (_armIkConstraints[i] != null)
+                        _armIkConstraints[i].weight = _currentIkWeight;
+                }
+            }
 
             if (targetIkWeight > 0.01f)
             {

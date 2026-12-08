@@ -112,6 +112,7 @@ Material:
     - _BumpScale: 1
     - _ClearCoatMask: 0
     - _ClearCoatSmoothness: 0
+    - _ClipSnowExclusions: 0
     - _Cull: 2
     - _Cutoff: 0.5
     - _DetailAlbedoMapScale: 1
@@ -140,6 +141,7 @@ Material:
     - _TopBumpScale: 1
     - _TopNoiseScale: 1.5
     - _TopNoiseStrength: 0.35
+    - _TopSmoothFactor: 0.85
     - _TopSoftness: 0.45
     - _TopThreshold: 0.3
     - _TriplanarScale: 0.25

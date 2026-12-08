@@ -150,6 +150,22 @@ namespace ChristmasTree
                 activeRagdoll.TeleportStanding(standPos, wakeYaw);
         }
 
+        /// <summary>
+        /// Where the elf actually is in the world. The controlled body lives on the ragdoll hips,
+        /// so this transform's own position stays wherever the player was spawned.
+        /// </summary>
+        public Vector3 WorldPosition
+        {
+            get
+            {
+                if (activeRagdoll != null && activeRagdoll.RagdollHips != null)
+                    return activeRagdoll.RagdollHips.position;
+                if (cameraPivot != null)
+                    return cameraPivot.position;
+                return transform.position;
+            }
+        }
+
         public bool IsRemoteProxy { get; set; }
         public bool IsThirdPerson => _thirdPerson;
         public bool IsRagdolled => _isRagdolled;

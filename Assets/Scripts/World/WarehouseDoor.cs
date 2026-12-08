@@ -5,31 +5,31 @@ using UnityEngine;
 namespace ChristmasTree
 {
     /// <summary>
-    /// The heavy two-leaf gate in the nursery archway. It cracks open with a groan, swings wide,
-    /// slams into its stops and floods the hall with nursery light, then shuts itself once the
-    /// player wanders off. Everything you hear is synthesised at runtime, so the component needs
-    /// no audio assets.
+    /// The heavy two-leaf sliding gate in the nursery archway. It shudders loose, rumbles
+    /// sideways into the wall pockets and slams to a stop, flooding the hall with nursery
+    /// light, then shuts itself once the player wanders off. Everything you hear is
+    /// synthesised at runtime, so the component needs no audio assets.
     /// </summary>
     [DisallowMultipleComponent]
     public class WarehouseDoor : MonoBehaviour
     {
         [Header("Rig")]
-        [SerializeField] private Transform hingeA;
-        [SerializeField] private Transform hingeB;
+        [SerializeField] private Transform leafA;
+        [SerializeField] private Transform leafB;
 
-        [Header("Swing")]
-        [SerializeField, Range(60f, 130f)] private float openAngle = 100f;
-        [SerializeField] private float crackAngle = 1.8f;
-        [SerializeField] private float unlatchDuration = 0.95f;
-        [SerializeField] private float swingDuration = 2.05f;
-        [SerializeField] private float overshoot = 3.6f;
-        [SerializeField] private float settleDuration = 0.6f;
-        [SerializeField] private float closeDuration = 2.5f;
+        [Header("Slide")]
+        [SerializeField] private float slideDistance = 12.2f;
+        [SerializeField] private float crackDistance = 0.14f;
+        [SerializeField] private float unlatchDuration = 0.3f;
+        [SerializeField] private float slideDuration = 1.05f;
+        [SerializeField] private float overshoot = 0.26f;
+        [SerializeField] private float settleDuration = 0.3f;
+        [SerializeField] private float closeDuration = 2f;
 
         [Header("Trigger")]
-        [SerializeField] private Vector3 doorCentre = new Vector3(43.21f, 6.4f, 8f);
-        [SerializeField] private float openRadius = 9f;
-        [SerializeField] private float closeRadius = 15f;
+        [SerializeField] private Vector3 doorCentre = new Vector3(45.18f, 6.4f, 8f);
+        [SerializeField] private float openRadius = 11f;
+        [SerializeField] private float closeRadius = 17f;
         [SerializeField] private float closeDelay = 4f;
 
         [Header("Feel")]
@@ -42,7 +42,7 @@ namespace ChristmasTree
         {
             Closed,
             Unlatching,
-            Swinging,
+            Sliding,
             Settling,
             Open,
             Closing
@@ -50,11 +50,15 @@ namespace ChristmasTree
 
         private State _state = State.Closed;
         private float _timer;
-        private float _angle;
+        private float _offset;
         private float _awayTime;
         private float _light;
         private float _flash;
         private float _scanTimer;
+        private bool _groaned;
+
+        private Vector3 _restA;
+        private Vector3 _restB;
 
         private readonly List<ElfPlayerController> _players = new List<ElfPlayerController>();
 
@@ -67,20 +71,22 @@ namespace ChristmasTree
 
         public State CurrentState => _state;
         public bool IsOpen => _state == State.Open;
-        public bool IsMoving => _state == State.Unlatching || _state == State.Swinging || _state == State.Closing;
+        public bool IsMoving => _state == State.Unlatching || _state == State.Sliding || _state == State.Closing;
 
         public void Configure(Transform a, Transform b, Vector3 centre, Light light)
         {
-            hingeA = a;
-            hingeB = b;
+            leafA = a;
+            leafB = b;
             doorCentre = centre;
             interiorLight = light;
+            CacheRests();
         }
 
         private void Awake()
         {
+            CacheRests();
             BuildAudio();
-            ApplyAngle(0f);
+            ApplyOffset(0f);
             if (interiorLight != null)
                 interiorLight.intensity = 0f;
         }
@@ -88,6 +94,14 @@ namespace ChristmasTree
         private void Start()
         {
             RefreshPlayers();
+        }
+
+        private void CacheRests()
+        {
+            if (leafA != null)
+                _restA = leafA.localPosition;
+            if (leafB != null)
+                _restB = leafB.localPosition;
         }
 
         private void Update()
@@ -109,8 +123,8 @@ namespace ChristmasTree
                     TickUnlatch(dt);
                     break;
 
-                case State.Swinging:
-                    TickSwing(dt);
+                case State.Sliding:
+                    TickSlide(dt);
                     break;
 
                 case State.Settling:
@@ -118,8 +132,8 @@ namespace ChristmasTree
                     break;
 
                 case State.Open:
-                    _angle = openAngle;
-                    ApplyAngle(_angle);
+                    _offset = slideDistance;
+                    ApplyOffset(_offset);
                     if (!insideKeepOpen)
                     {
                         _awayTime += dt;
@@ -147,7 +161,7 @@ namespace ChristmasTree
 
         private void BeginOpen()
         {
-            if (_state == State.Swinging || _state == State.Unlatching)
+            if (_state == State.Sliding || _state == State.Unlatching)
                 return;
 
             _state = State.Unlatching;
@@ -162,9 +176,9 @@ namespace ChristmasTree
             float t = Mathf.Clamp01(_timer / Mathf.Max(0.01f, unlatchDuration));
 
             // the leaves shiver in their tracks before the latch lets go
-            float shiver = Mathf.Sin(_timer * 41f) * 0.45f * (1f - t) + Mathf.Sin(_timer * 7.3f) * 0.18f;
-            _angle = crackAngle * Mathf.SmoothStep(0f, 1f, t) + shiver;
-            ApplyAngle(_angle);
+            float shiver = Mathf.Sin(_timer * 41f) * 0.05f * (1f - t) + Mathf.Sin(_timer * 7.3f) * 0.02f;
+            _offset = crackDistance * Mathf.SmoothStep(0f, 1f, t) + shiver;
+            ApplyOffset(_offset);
 
             if (_timer >= unlatchDuration * 0.35f && !_groaned)
             {
@@ -174,22 +188,20 @@ namespace ChristmasTree
 
             if (t >= 1f)
             {
-                _state = State.Swinging;
+                _state = State.Sliding;
                 _timer = 0f;
             }
         }
 
-        private bool _groaned;
-
-        private void TickSwing(float dt)
+        private void TickSlide(float dt)
         {
             _timer += dt;
-            float t = Mathf.Clamp01(_timer / Mathf.Max(0.01f, swingDuration));
+            float t = Mathf.Clamp01(_timer / Mathf.Max(0.01f, slideDuration));
 
-            // slow, heavy push that runs away from you and crashes into the stops
-            float eased = Mathf.Pow(t, 1.85f);
-            _angle = Mathf.Lerp(crackAngle, openAngle + overshoot, eased);
-            ApplyAngle(_angle);
+            // a heavy push that runs away from you and crashes into the wall stops
+            float eased = Mathf.Pow(t, 1.6f);
+            _offset = Mathf.Lerp(crackDistance, slideDistance + overshoot, eased);
+            ApplyOffset(_offset);
 
             if (t >= 1f)
             {
@@ -204,14 +216,14 @@ namespace ChristmasTree
             _timer += dt;
             float t = Mathf.Clamp01(_timer / Mathf.Max(0.01f, settleDuration));
             float recoil = Mathf.Cos(t * Mathf.PI * 1.5f) * (1f - t);
-            _angle = openAngle + overshoot * recoil;
-            ApplyAngle(_angle);
+            _offset = slideDistance + overshoot * recoil;
+            ApplyOffset(_offset);
 
             if (t >= 1f)
             {
                 _state = State.Open;
-                _angle = openAngle;
-                ApplyAngle(_angle);
+                _offset = slideDistance;
+                ApplyOffset(_offset);
             }
         }
 
@@ -231,14 +243,14 @@ namespace ChristmasTree
             _timer += dt;
             float t = Mathf.Clamp01(_timer / Mathf.Max(0.01f, closeDuration));
             float eased = Mathf.Pow(t, 1.35f);
-            _angle = Mathf.Lerp(openAngle, 0f, eased);
-            ApplyAngle(_angle);
+            _offset = Mathf.Lerp(slideDistance, 0f, eased);
+            ApplyOffset(_offset);
 
             if (t >= 1f)
             {
                 _state = State.Closed;
-                _angle = 0f;
-                ApplyAngle(0f);
+                _offset = 0f;
+                ApplyOffset(0f);
                 Play(_slamClip, 0.88f, 0.96f, 0.7f);
                 Shake(shakeStrength * 0.7f);
                 _flash = 0.6f;
@@ -254,12 +266,12 @@ namespace ChristmasTree
 
         // ---------------------------------------------------------------- helpers
 
-        private void ApplyAngle(float angle)
+        private void ApplyOffset(float offset)
         {
-            if (hingeA != null)
-                hingeA.localRotation = Quaternion.AngleAxis(-angle, Vector3.up);
-            if (hingeB != null)
-                hingeB.localRotation = Quaternion.AngleAxis(angle, Vector3.up);
+            if (leafA != null)
+                leafA.localPosition = _restA + Vector3.forward * offset;
+            if (leafB != null)
+                leafB.localPosition = _restB - Vector3.forward * offset;
         }
 
         private void RefreshPlayers()
@@ -270,7 +282,7 @@ namespace ChristmasTree
 
             _scanTimer = 0.35f;
             _players.Clear();
-            _players.AddRange(FindObjectsByType<ElfPlayerController>(FindObjectsSortMode.None));
+            _players.AddRange(FindObjectsByType<ElfPlayerController>());
         }
 
         private bool PlayerWithin(float radius)
@@ -281,7 +293,7 @@ namespace ChristmasTree
                 if (p == null)
                     continue;
 
-                Vector3 pos = p.transform.position;
+                Vector3 pos = p.WorldPosition;
 
                 // only count players standing in the hall or the tunnel itself, not the nursery wing
                 float hallSide = doorCentre.x - pos.x;
@@ -313,7 +325,7 @@ namespace ChristmasTree
             if (local == null)
                 return;
 
-            float distance = Vector3.Distance(local.transform.position, doorCentre);
+            float distance = Vector3.Distance(local.WorldPosition, doorCentre);
             float falloff = Mathf.Clamp01(1f - distance / 55f);
             if (falloff <= 0.001f)
                 return;
@@ -326,7 +338,7 @@ namespace ChristmasTree
             if (interiorLight == null)
                 return;
 
-            float target = _state == State.Open || _state == State.Swinging || _state == State.Settling
+            float target = _state == State.Open || _state == State.Sliding || _state == State.Settling
                 ? interiorIntensity
                 : 0f;
 
@@ -341,7 +353,7 @@ namespace ChristmasTree
                 return;
 
             float speed = 0f;
-            if (_state == State.Swinging || _state == State.Closing)
+            if (_state == State.Sliding || _state == State.Closing)
                 speed = Mathf.Clamp01(Mathf.Abs(Mathf.Sin(_timer * 6f)) * 0.6f + 0.55f);
             else if (_state == State.Unlatching)
                 speed = 0.28f;

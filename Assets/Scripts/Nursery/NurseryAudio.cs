@@ -29,7 +29,7 @@ namespace ChristmasTree.Nursery
             if (existing != null)
                 return existing;
 
-            var go = GameObject.Find("/GameSystems");
+            var go = GameObject.Find("GameSystems");
             if (go == null)
                 go = new GameObject("NurseryAudio");
             return go.AddComponent<NurseryAudio>();

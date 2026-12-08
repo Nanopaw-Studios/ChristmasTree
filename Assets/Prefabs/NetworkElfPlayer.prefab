@@ -32,6 +32,69 @@ Transform:
   - {fileID: 6294811933334950575}
   m_Father: {fileID: 1295666861259991323}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &103620163842957369
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1004577599138426500}
+  m_Layer: 0
+  m_Name: ElfHat_Tail
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1004577599138426500
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 103620163842957369}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -0.1, y: 0.120000005, z: -0.062000003}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 1249271305886830786}
+  m_Father: {fileID: 3407665124530988071}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &110998508202138670
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1249271305886830786}
+  m_Layer: 0
+  m_Name: ElfHat_Tip
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1249271305886830786
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 110998508202138670}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -0.1981, y: -0.06159997, z: -0.030000001}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1004577599138426500}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &188817007437037396
 GameObject:
   m_ObjectHideFlags: 0
@@ -89,16 +152,16 @@ SkinnedMeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: -9103484930961366303, guid: bc47bde6391393d41979a66356002622, type: 3}
-  - {fileID: -1536519034987021355, guid: bc47bde6391393d41979a66356002622, type: 3}
-  - {fileID: -9003920172004352368, guid: bc47bde6391393d41979a66356002622, type: 3}
-  - {fileID: 4835078630258379571, guid: bc47bde6391393d41979a66356002622, type: 3}
-  - {fileID: 5016590909167747428, guid: bc47bde6391393d41979a66356002622, type: 3}
-  - {fileID: 6098924145076851180, guid: bc47bde6391393d41979a66356002622, type: 3}
-  - {fileID: -640063867121917104, guid: bc47bde6391393d41979a66356002622, type: 3}
-  - {fileID: 2162889841691331658, guid: bc47bde6391393d41979a66356002622, type: 3}
-  - {fileID: 4539990841504716707, guid: bc47bde6391393d41979a66356002622, type: 3}
-  - {fileID: 4217796364934669478, guid: bc47bde6391393d41979a66356002622, type: 3}
+  - {fileID: 2100000, guid: 9b9dc7d2af35a2540a59233da6c0e0c2, type: 2}
+  - {fileID: 2100000, guid: 86a7bf3cbf6f8204aaaaf17f1bd47963, type: 2}
+  - {fileID: 2100000, guid: e0441058cf1fd85468a22f68d152359a, type: 2}
+  - {fileID: 2100000, guid: a6e49b46ea4203643ba5f43752000df9, type: 2}
+  - {fileID: 2100000, guid: ad3cb9115b46ead408e6bffaef4741a2, type: 2}
+  - {fileID: 2100000, guid: caac4f5def4c0f64bb7fd28e1c07a9a2, type: 2}
+  - {fileID: 2100000, guid: 7c948ac7fcba8b6478b2e4e551a5e4f2, type: 2}
+  - {fileID: 2100000, guid: 5140cead32659094285ad6c1cd715d2b, type: 2}
+  - {fileID: 2100000, guid: c977b7b74e1cac641824c1e4c63e435c, type: 2}
+  - {fileID: 2100000, guid: 1884cc9818d8fec409ba5ec27cc733b8, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -125,7 +188,7 @@ SkinnedMeshRenderer:
   m_Quality: 0
   m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
-  m_Mesh: {fileID: 645154252688042602, guid: bc47bde6391393d41979a66356002622, type: 3}
+  m_Mesh: {fileID: 4300000, guid: 480342e2a762d824a96602f2f238be8c, type: 2}
   m_Bones:
   - {fileID: 6340960460956815921}
   - {fileID: 3889695529915530003}
@@ -155,6 +218,10 @@ SkinnedMeshRenderer:
   - {fileID: 7950253252261938137}
   - {fileID: 7685066109931584793}
   - {fileID: 7436387531463644997}
+  - {fileID: 3503511657564737691}
+  - {fileID: 7524808683378227967}
+  - {fileID: 4718109609061974563}
+  - {fileID: 1175570299326632134}
   m_BlendShapeWeights: []
   m_RootBone: {fileID: 7490825168279067506}
   m_AABB:
@@ -254,6 +321,7 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 6320131994745628610}
+  - {fileID: 4355933211590100218}
   m_Father: {fileID: 5187481826536801136}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &352756605384119295
@@ -397,6 +465,38 @@ MonoBehaviour:
   - m_Rig: {fileID: 4809472028983760585}
     m_Active: 1
   m_Effectors: []
+--- !u!1 &590492495008142765
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 7524808683378227967}
+  m_Layer: 0
+  m_Name: ElfHat_Mid
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &7524808683378227967
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 590492495008142765}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -0.03, y: 0.18299997, z: -0.011999999}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 4718109609061974563}
+  m_Father: {fileID: 3503511657564737691}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &644184293452031179
 GameObject:
   m_ObjectHideFlags: 0
@@ -631,6 +731,37 @@ MonoBehaviour:
   joint: {fileID: 781612143573863407}
   targetBone: {fileID: 610259713690394848}
   initialLocalRotation: {x: -0.11320842, y: -0.0017821227, z: 0.0019539997, w: 0.99356776}
+--- !u!1 &910622054196588283
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1175570299326632134}
+  m_Layer: 0
+  m_Name: ElfHat_Tip
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1175570299326632134
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 910622054196588283}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -0.1981, y: -0.06159997, z: -0.030000001}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 4718109609061974563}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1021201552896124056
 GameObject:
   m_ObjectHideFlags: 0
@@ -1393,6 +1524,7 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 6311381342037733239}
+  - {fileID: 3503511657564737691}
   m_Father: {fileID: 1459462771900811318}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!54 &1384778223357591953
@@ -1571,6 +1703,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 285330241874353847}
+  - component: {fileID: 6394386683850631393}
   m_Layer: 0
   m_Name: ActiveRagdollRig
   m_TagString: Untagged
@@ -1594,6 +1727,97 @@ Transform:
   - {fileID: 5745973208182800354}
   - {fileID: 7490825168279067506}
   m_Father: {fileID: 3329229504627646471}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &6394386683850631393
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1804087800721482950}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0216c007829adc047829aed80bbfa977, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ChristmasTree.ElfHatPhysics
+  activeRagdoll: {fileID: 4437632936187563518}
+  headBone: {fileID: 7808655265589366930}
+  rootHeadLocalPos: {x: -0.025, y: 0.472, z: -0.008}
+  bones:
+  - bone: {fileID: 3503511657564737691}
+    restLocalEnd: {x: -0.055, y: 0.655, z: -0.02}
+    frequency: 5.2
+    dampingRatio: 0.36
+    airDrag: 0.65
+    maxBendAngle: 16
+    mass: 1
+    collisionRadius: 0.095
+  - bone: {fileID: 7524808683378227967}
+    restLocalEnd: {x: -0.155, y: 0.775, z: -0.082}
+    frequency: 3.8
+    dampingRatio: 0.3
+    airDrag: 1.15
+    maxBendAngle: 30
+    mass: 0.85
+    collisionRadius: 0.085
+  - bone: {fileID: 4718109609061974563}
+    restLocalEnd: {x: -0.3531, y: 0.7134, z: -0.112}
+    frequency: 2.8
+    dampingRatio: 0.25
+    airDrag: 1.65
+    maxBendAngle: 48
+    mass: 0.75
+    collisionRadius: 0.075
+  - bone: {fileID: 1175570299326632134}
+    restLocalEnd: {x: -0.428, y: 0.644, z: -0.111}
+    frequency: 2.4
+    dampingRatio: 0.22
+    airDrag: 1.85
+    maxBendAngle: 38
+    mass: 1.35
+    collisionRadius: 0.105
+  limpStiffnessMultiplier: 0.25
+  gravityInfluence: 0.8
+  teleportThreshold: 1.5
+  enableWorldCollision: 1
+  worldCollisionMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  headSphereCenter: {x: 0, y: 0.2, z: 0}
+  headSphereRadius: 0.29
+  brimSphereCenter: {x: 0, y: 0.34, z: 0}
+  brimSphereRadius: 0.25
+--- !u!1 &1869494418469943850
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 4718109609061974563}
+  m_Layer: 0
+  m_Name: ElfHat_Tail
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &4718109609061974563
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1869494418469943850}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -0.1, y: 0.120000005, z: -0.062000003}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 1175570299326632134}
+  m_Father: {fileID: 7524808683378227967}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1923176088930470533
 GameObject:
@@ -4780,16 +5004,16 @@ SkinnedMeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: -9103484930961366303, guid: bc47bde6391393d41979a66356002622, type: 3}
-  - {fileID: -1536519034987021355, guid: bc47bde6391393d41979a66356002622, type: 3}
-  - {fileID: -9003920172004352368, guid: bc47bde6391393d41979a66356002622, type: 3}
-  - {fileID: 4835078630258379571, guid: bc47bde6391393d41979a66356002622, type: 3}
-  - {fileID: 5016590909167747428, guid: bc47bde6391393d41979a66356002622, type: 3}
-  - {fileID: 6098924145076851180, guid: bc47bde6391393d41979a66356002622, type: 3}
-  - {fileID: -640063867121917104, guid: bc47bde6391393d41979a66356002622, type: 3}
-  - {fileID: 2162889841691331658, guid: bc47bde6391393d41979a66356002622, type: 3}
-  - {fileID: 4539990841504716707, guid: bc47bde6391393d41979a66356002622, type: 3}
-  - {fileID: 4217796364934669478, guid: bc47bde6391393d41979a66356002622, type: 3}
+  - {fileID: 2100000, guid: 9b9dc7d2af35a2540a59233da6c0e0c2, type: 2}
+  - {fileID: 2100000, guid: 86a7bf3cbf6f8204aaaaf17f1bd47963, type: 2}
+  - {fileID: 2100000, guid: e0441058cf1fd85468a22f68d152359a, type: 2}
+  - {fileID: 2100000, guid: a6e49b46ea4203643ba5f43752000df9, type: 2}
+  - {fileID: 2100000, guid: ad3cb9115b46ead408e6bffaef4741a2, type: 2}
+  - {fileID: 2100000, guid: caac4f5def4c0f64bb7fd28e1c07a9a2, type: 2}
+  - {fileID: 2100000, guid: 7c948ac7fcba8b6478b2e4e551a5e4f2, type: 2}
+  - {fileID: 2100000, guid: 5140cead32659094285ad6c1cd715d2b, type: 2}
+  - {fileID: 2100000, guid: c977b7b74e1cac641824c1e4c63e435c, type: 2}
+  - {fileID: 2100000, guid: 1884cc9818d8fec409ba5ec27cc733b8, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -4816,7 +5040,7 @@ SkinnedMeshRenderer:
   m_Quality: 0
   m_UpdateWhenOffscreen: 0
   m_SkinnedMotionVectors: 1
-  m_Mesh: {fileID: 645154252688042602, guid: bc47bde6391393d41979a66356002622, type: 3}
+  m_Mesh: {fileID: 4300000, guid: 480342e2a762d824a96602f2f238be8c, type: 2}
   m_Bones:
   - {fileID: 3608181198224235856}
   - {fileID: 3421749962923571614}
@@ -4846,6 +5070,10 @@ SkinnedMeshRenderer:
   - {fileID: 6294811933334950575}
   - {fileID: 2028256476788013756}
   - {fileID: 9117157279523103499}
+  - {fileID: 4355933211590100218}
+  - {fileID: 3407665124530988071}
+  - {fileID: 1004577599138426500}
+  - {fileID: 1249271305886830786}
   m_BlendShapeWeights: []
   m_RootBone: {fileID: 2543326785369167206}
   m_AABB:
@@ -4916,6 +5144,38 @@ Transform:
   - {fileID: 3421749962923571614}
   - {fileID: 435009643587630481}
   m_Father: {fileID: 573504904657818464}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &4637014699179402208
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 4355933211590100218}
+  m_Layer: 0
+  m_Name: ElfHat_Base
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &4355933211590100218
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4637014699179402208}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -0.025, y: 0.472, z: -0.008}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 3407665124530988071}
+  m_Father: {fileID: 5014749393056607489}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &4695015282069952995
 GameObject:
@@ -6169,6 +6429,38 @@ Transform:
   - {fileID: 7703444505932618239}
   m_Father: {fileID: 3421749962923571614}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &5878218854937594966
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 3407665124530988071}
+  m_Layer: 0
+  m_Name: ElfHat_Mid
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &3407665124530988071
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5878218854937594966}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -0.03, y: 0.18299997, z: -0.011999999}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 1004577599138426500}
+  m_Father: {fileID: 4355933211590100218}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &5983881117480592679
 GameObject:
   m_ObjectHideFlags: 0
@@ -6890,6 +7182,38 @@ MonoBehaviour:
   m_EditorClassIdentifier: Unity.Animation.Rigging::UnityEngine.Animations.Rigging.Rig
   m_Weight: 1
   m_Effectors: []
+--- !u!1 &7810492498056744389
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 3503511657564737691}
+  m_Layer: 0
+  m_Name: ElfHat_Base
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &3503511657564737691
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7810492498056744389}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -0.025, y: 0.472, z: -0.008}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 7524808683378227967}
+  m_Father: {fileID: 7808655265589366930}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &7844349699125158257
 GameObject:
   m_ObjectHideFlags: 0

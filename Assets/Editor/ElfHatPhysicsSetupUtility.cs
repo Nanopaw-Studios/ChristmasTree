@@ -12,38 +12,34 @@ namespace ChristmasTree.Editor
         private const string MeshAssetPath = "Assets/Meshes/Elf_Unwrapped.asset";
         private const int BaseBoneCount = 28;
         private const int HeadBoneIndex = 13;
+        private const int AccentSubmeshIndex = 2;
         private const int HatSubmeshIndex = 6;
         private const int PomSubmeshIndex = 7;
+        private const int HarmonicIterations = 600;
 
         private static readonly string[] HatBoneNames =
         {
             "ElfHat_Base",
             "ElfHat_Mid",
+            "ElfHat_Tail",
             "ElfHat_Tip"
         };
 
-        private static readonly Vector3 BrimAnchorHeadLocal = new Vector3(-0.0505f, 0.4716f, -0.0292f);
-
-        private static readonly Vector3[] HatBoneHeadLocalPositions =
+        private static readonly Vector3[] NodeHeadLocalPositions =
         {
-            new Vector3(-0.0505f, 0.4850f, -0.0292f),
-            new Vector3(-0.1400f, 0.7200f, -0.0650f),
-            new Vector3(-0.3531f, 0.7113f, -0.1171f)
+            new Vector3(-0.0250f, 0.4720f, -0.0080f),
+            new Vector3(-0.0550f, 0.6550f, -0.0200f),
+            new Vector3(-0.1550f, 0.7750f, -0.0820f),
+            new Vector3(-0.3531f, 0.7134f, -0.1120f),
+            new Vector3(-0.4280f, 0.6440f, -0.1110f)
         };
 
-        private static readonly Vector3[] ColliderCenters =
-        {
-            new Vector3(-0.0200f, 0.1200f, -0.0150f),
-            new Vector3(-0.0700f, 0.0200f, -0.0200f),
-            new Vector3(-0.0601f, -0.0525f, 0.0058f)
-        };
-
-        private static readonly float[] ColliderRadii = { 0.120f, 0.095f, 0.105f };
-        private static readonly float[] SegmentMasses = { 0.050f, 0.045f, 0.060f };
-        private static readonly float[] SegmentLimits = { 45f, 60f, 75f };
-        private static readonly float[] SegmentSprings = { 0.35f, 0.18f, 0.09f };
-        private static readonly float[] SegmentDampers = { 0.025f, 0.015f, 0.008f };
-        private static readonly float[] SegmentLimpMults = { 0.20f, 0.15f, 0.10f };
+        private static readonly float[] SegmentFrequencies = { 5.2f, 3.8f, 2.8f, 2.4f };
+        private static readonly float[] SegmentDampingRatios = { 0.36f, 0.30f, 0.25f, 0.22f };
+        private static readonly float[] SegmentAirDrags = { 0.65f, 1.15f, 1.65f, 1.85f };
+        private static readonly float[] SegmentMaxBendAngles = { 16f, 30f, 48f, 38f };
+        private static readonly float[] SegmentMasses = { 1.00f, 0.85f, 0.75f, 1.35f };
+        private static readonly float[] SegmentCollisionRadii = { 0.095f, 0.085f, 0.075f, 0.105f };
 
         [MenuItem("Tools/Christmas Tree/Setup Elf Hat Physics")]
         public static void SetupElfHatPhysics()
@@ -77,14 +73,14 @@ namespace ChristmasTree.Editor
                 if (cloneHead == null || ragdollHead == null)
                     throw new InvalidOperationException("[ElfHatPhysics] Missing mixamorig:Head bone.");
 
-                Transform[] cloneHatBones = EnsureHatBoneChain(cloneHead, false, null);
-                Transform[] ragdollHatBones = EnsureHatBoneChain(ragdollHead, true, ragdollHead.GetComponent<Rigidbody>());
+                Transform[] cloneHatBones = RebuildHatBoneChain(cloneHead);
+                Transform[] ragdollHatBones = RebuildHatBoneChain(ragdollHead);
 
                 UpdateSkinnedMeshBones(cloneSmr, cloneHatBones);
                 UpdateSkinnedMeshBones(ragdollSmr, ragdollHatBones);
 
-                WireHatPhysicsComponent(root, ragdollRig, ragdollHead.GetComponent<Rigidbody>(), ragdollHatBones);
-                ReskinHatMesh(mesh, ragdollSmr, ragdollHatBones);
+                WireHatPhysicsComponent(root, ragdollRig, ragdollHead, ragdollHatBones);
+                ReskinHatMeshHarmonic(mesh, ragdollSmr, ragdollHatBones);
 
                 EditorUtility.SetDirty(mesh);
                 PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
@@ -95,92 +91,32 @@ namespace ChristmasTree.Editor
             }
 
             AssetDatabase.SaveAssets();
-            Debug.Log("[ElfHatPhysics] Configured 3-segment physics bone chain and reskinned hat on NetworkElfPlayer.prefab.");
+            Debug.Log("[ElfHatPhysics] Configured 4-bone harmonic-skinned XPBD hat physics on NetworkElfPlayer.prefab.");
         }
 
-        private static Transform[] EnsureHatBoneChain(Transform headBone, bool withPhysics, Rigidbody headBody)
+        private static Transform[] RebuildHatBoneChain(Transform headBone)
         {
+            var oldRoot = headBone.Find("ElfHat_Base");
+            if (oldRoot != null)
+                UnityEngine.Object.DestroyImmediate(oldRoot.gameObject);
+
             var bones = new Transform[HatBoneNames.Length];
             Transform parent = headBone;
             Vector3 parentHeadLocal = Vector3.zero;
-            Rigidbody parentBody = headBody;
 
             for (int i = 0; i < HatBoneNames.Length; i++)
             {
-                Transform bone = parent.Find(HatBoneNames[i]);
-                if (bone == null)
-                {
-                    var go = new GameObject(HatBoneNames[i]);
-                    bone = go.transform;
-                    bone.SetParent(parent, false);
-                }
-
-                bone.gameObject.layer = headBone.gameObject.layer;
-                bone.localPosition = HatBoneHeadLocalPositions[i] - parentHeadLocal;
+                var go = new GameObject(HatBoneNames[i]);
+                go.layer = headBone.gameObject.layer;
+                Transform bone = go.transform;
+                bone.SetParent(parent, false);
+                bone.localPosition = NodeHeadLocalPositions[i] - parentHeadLocal;
                 bone.localRotation = Quaternion.identity;
                 bone.localScale = Vector3.one;
 
-                if (withPhysics)
-                {
-                    Rigidbody rb = bone.GetComponent<Rigidbody>();
-                    if (rb == null)
-                        rb = bone.gameObject.AddComponent<Rigidbody>();
-                    rb.mass = SegmentMasses[i];
-                    rb.useGravity = true;
-                    rb.isKinematic = false;
-                    rb.linearDamping = 0.15f;
-                    rb.angularDamping = 0.15f;
-                    rb.interpolation = RigidbodyInterpolation.Interpolate;
-                    rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
-
-                    SphereCollider col = bone.GetComponent<SphereCollider>();
-                    if (col == null)
-                        col = bone.gameObject.AddComponent<SphereCollider>();
-                    col.center = ColliderCenters[i];
-                    col.radius = ColliderRadii[i];
-                    col.isTrigger = false;
-
-                    ConfigurableJoint joint = bone.GetComponent<ConfigurableJoint>();
-                    if (joint == null)
-                        joint = bone.gameObject.AddComponent<ConfigurableJoint>();
-                    joint.connectedBody = parentBody;
-                    joint.autoConfigureConnectedAnchor = true;
-                    joint.anchor = Vector3.zero;
-                    joint.xMotion = ConfigurableJointMotion.Locked;
-                    joint.yMotion = ConfigurableJointMotion.Locked;
-                    joint.zMotion = ConfigurableJointMotion.Locked;
-                    joint.angularXMotion = ConfigurableJointMotion.Limited;
-                    joint.angularYMotion = ConfigurableJointMotion.Limited;
-                    joint.angularZMotion = ConfigurableJointMotion.Limited;
-
-                    float lim = SegmentLimits[i];
-                    joint.lowAngularXLimit = new SoftJointLimit { limit = -lim, bounciness = 0.12f, contactDistance = 1f };
-                    joint.highAngularXLimit = new SoftJointLimit { limit = lim, bounciness = 0.12f, contactDistance = 1f };
-                    joint.angularYLimit = new SoftJointLimit { limit = lim, bounciness = 0.12f, contactDistance = 1f };
-                    joint.angularZLimit = new SoftJointLimit { limit = lim, bounciness = 0.12f, contactDistance = 1f };
-                    joint.angularXLimitSpring = new SoftJointLimitSpring { spring = 1.5f, damper = 0.2f };
-                    joint.angularYZLimitSpring = new SoftJointLimitSpring { spring = 1.5f, damper = 0.2f };
-                    joint.rotationDriveMode = RotationDriveMode.Slerp;
-                    joint.targetRotation = Quaternion.identity;
-                    joint.slerpDrive = new JointDrive
-                    {
-                        positionSpring = SegmentSprings[i],
-                        positionDamper = SegmentDampers[i],
-                        maximumForce = 12f
-                    };
-                    joint.connectedMassScale = i == 0 ? 0.02f : 1f;
-                    joint.massScale = 1f;
-                    joint.projectionMode = JointProjectionMode.PositionAndRotation;
-                    joint.projectionDistance = 0.02f;
-                    joint.projectionAngle = 180f;
-                    joint.enableCollision = false;
-
-                    parentBody = rb;
-                }
-
                 bones[i] = bone;
                 parent = bone;
-                parentHeadLocal = HatBoneHeadLocalPositions[i];
+                parentHeadLocal = NodeHeadLocalPositions[i];
             }
 
             return bones;
@@ -204,7 +140,7 @@ namespace ChristmasTree.Editor
         private static void WireHatPhysicsComponent(
             GameObject prefabRoot,
             Transform ragdollRig,
-            Rigidbody headBody,
+            Transform ragdollHead,
             Transform[] ragdollHatBones)
         {
             ActiveRagdollController ragdoll = prefabRoot.GetComponent<ActiveRagdollController>();
@@ -212,27 +148,26 @@ namespace ChristmasTree.Editor
             if (hatPhysics == null)
                 hatPhysics = ragdollRig.gameObject.AddComponent<ElfHatPhysics>();
 
-            var segments = new ElfHatPhysics.HatSegment[ragdollHatBones.Length];
+            var configs = new ElfHatPhysics.HatBoneConfig[ragdollHatBones.Length];
             for (int i = 0; i < ragdollHatBones.Length; i++)
             {
-                Transform bone = ragdollHatBones[i];
-                segments[i] = new ElfHatPhysics.HatSegment
+                configs[i] = new ElfHatPhysics.HatBoneConfig
                 {
-                    body = bone.GetComponent<Rigidbody>(),
-                    joint = bone.GetComponent<ConfigurableJoint>(),
-                    collider = bone.GetComponent<Collider>(),
+                    bone = ragdollHatBones[i],
+                    restLocalEnd = NodeHeadLocalPositions[i + 1],
+                    frequency = SegmentFrequencies[i],
+                    dampingRatio = SegmentDampingRatios[i],
+                    airDrag = SegmentAirDrags[i],
+                    maxBendAngle = SegmentMaxBendAngles[i],
                     mass = SegmentMasses[i],
-                    angularLimit = SegmentLimits[i],
-                    spring = SegmentSprings[i],
-                    damper = SegmentDampers[i],
-                    limpSpringMultiplier = SegmentLimpMults[i]
+                    collisionRadius = SegmentCollisionRadii[i]
                 };
             }
 
-            hatPhysics.Configure(ragdoll, headBody, segments);
+            hatPhysics.Configure(ragdoll, ragdollHead, NodeHeadLocalPositions[0], configs);
         }
 
-        private static void ReskinHatMesh(Mesh mesh, SkinnedMeshRenderer ragdollSmr, Transform[] ragdollHatBones)
+        private static void ReskinHatMeshHarmonic(Mesh mesh, SkinnedMeshRenderer ragdollSmr, Transform[] ragdollHatBones)
         {
             Matrix4x4[] existingBindposes = mesh.bindposes;
             if (existingBindposes == null || existingBindposes.Length < BaseBoneCount)
@@ -251,94 +186,194 @@ namespace ChristmasTree.Editor
             Vector3[] vertices = mesh.vertices;
             BoneWeight[] weights = mesh.boneWeights;
 
-            Vector3[] spine =
-            {
-                BrimAnchorHeadLocal,
-                HatBoneHeadLocalPositions[0],
-                HatBoneHeadLocalPositions[1],
-                HatBoneHeadLocalPositions[2]
-            };
+            int[] hatTris = mesh.GetTriangles(HatSubmeshIndex);
+            int[] accentTris = mesh.GetTriangles(AccentSubmeshIndex);
+            int[] pomTris = mesh.GetTriangles(PomSubmeshIndex);
 
+            var uniquePos = new List<Vector3>();
+            var uniqueVertLists = new List<List<int>>();
+            var vertToUnique = new Dictionary<int, int>();
+
+            for (int i = 0; i < hatTris.Length; i++)
+            {
+                int vi = hatTris[i];
+                if (vertToUnique.ContainsKey(vi))
+                    continue;
+
+                Vector3 p = headBindpose.MultiplyPoint3x4(vertices[vi]);
+                int found = -1;
+                for (int u = 0; u < uniquePos.Count; u++)
+                {
+                    if ((uniquePos[u] - p).sqrMagnitude < 1e-6f)
+                    {
+                        found = u;
+                        break;
+                    }
+                }
+
+                if (found < 0)
+                {
+                    found = uniquePos.Count;
+                    uniquePos.Add(p);
+                    uniqueVertLists.Add(new List<int> { vi });
+                }
+                else
+                {
+                    uniqueVertLists[found].Add(vi);
+                }
+
+                vertToUnique[vi] = found;
+            }
+
+            int uCount = uniquePos.Count;
+            var adj = new HashSet<int>[uCount];
+            for (int u = 0; u < uCount; u++)
+                adj[u] = new HashSet<int>();
+
+            for (int t = 0; t < hatTris.Length; t += 3)
+            {
+                int a = vertToUnique[hatTris[t]];
+                int b = vertToUnique[hatTris[t + 1]];
+                int c = vertToUnique[hatTris[t + 2]];
+                adj[a].Add(b);
+                adj[a].Add(c);
+                adj[b].Add(a);
+                adj[b].Add(c);
+                adj[c].Add(a);
+                adj[c].Add(b);
+            }
+
+            var accentPts = CollectUniqueHeadLocalPoints(accentTris, vertices, headBindpose);
+            var pomPts = CollectUniqueHeadLocalPoints(pomTris, vertices, headBindpose);
+
+            var isBrim = new bool[uCount];
+            var isTip = new bool[uCount];
+            var harmonic = new float[uCount];
+
+            for (int u = 0; u < uCount; u++)
+            {
+                Vector3 p = uniquePos[u];
+                if (IsNearAny(p, accentPts, 0.0004f) || p.y <= 0.480f)
+                {
+                    isBrim[u] = true;
+                    harmonic[u] = 0f;
+                }
+                else if (IsNearAny(p, pomPts, 0.0025f))
+                {
+                    isTip[u] = true;
+                    harmonic[u] = 1f;
+                }
+                else
+                {
+                    harmonic[u] = 0.5f;
+                }
+            }
+
+            for (int iter = 0; iter < HarmonicIterations; iter++)
+            {
+                for (int u = 0; u < uCount; u++)
+                {
+                    if (isBrim[u] || isTip[u])
+                        continue;
+
+                    float wSum = 0f;
+                    float valSum = 0f;
+                    foreach (int nb in adj[u])
+                    {
+                        float d = Mathf.Max(1e-4f, Vector3.Distance(uniquePos[u], uniquePos[nb]));
+                        float w = 1f / d;
+                        wSum += w;
+                        valSum += w * harmonic[nb];
+                    }
+
+                    if (wSum > 0f)
+                        harmonic[u] = valSum / wSum;
+                }
+            }
+
+            float[] knots = { 0.00f, 0.28f, 0.56f, 0.86f, 1.00f };
             int[] boneIds =
             {
                 HeadBoneIndex,
                 BaseBoneCount,
                 BaseBoneCount + 1,
-                BaseBoneCount + 2
+                BaseBoneCount + 2,
+                BaseBoneCount + 3
             };
 
-            var hatVerts = new HashSet<int>(mesh.GetTriangles(HatSubmeshIndex));
-            foreach (int vIdx in hatVerts)
+            for (int u = 0; u < uCount; u++)
             {
-                Vector3 p = headBindpose.MultiplyPoint3x4(vertices[vIdx]);
-                if (p.y <= 0.480f)
-                {
-                    weights[vIdx] = new BoneWeight { boneIndex0 = HeadBoneIndex, weight0 = 1f };
-                    continue;
-                }
-
-                float u = ProjectOntoSpine(p, spine);
-                int segIndex = Mathf.Clamp(Mathf.FloorToInt(u), 0, spine.Length - 2);
-                float t = Mathf.Clamp01(u - segIndex);
-                float smoothT = t * t * (3f - 2f * t);
-
-                float wA = 1f - smoothT;
-                float wB = smoothT;
-
-                if (wB <= 0.001f)
-                {
-                    weights[vIdx] = new BoneWeight { boneIndex0 = boneIds[segIndex], weight0 = 1f };
-                }
-                else if (wA <= 0.001f)
-                {
-                    weights[vIdx] = new BoneWeight { boneIndex0 = boneIds[segIndex + 1], weight0 = 1f };
-                }
-                else
-                {
-                    weights[vIdx] = new BoneWeight
-                    {
-                        boneIndex0 = boneIds[segIndex],
-                        weight0 = wA,
-                        boneIndex1 = boneIds[segIndex + 1],
-                        weight1 = wB
-                    };
-                }
+                BoneWeight bw = EvaluateSplineWeight(harmonic[u], knots, boneIds);
+                List<int> splitVerts = uniqueVertLists[u];
+                for (int k = 0; k < splitVerts.Count; k++)
+                    weights[splitVerts[k]] = bw;
             }
 
-            var pomVerts = new HashSet<int>(mesh.GetTriangles(PomSubmeshIndex));
-            int tipBoneIndex = BaseBoneCount + 2;
+            int tipBoneIndex = BaseBoneCount + 3;
+            var pomVerts = new HashSet<int>(pomTris);
             foreach (int vIdx in pomVerts)
-            {
                 weights[vIdx] = new BoneWeight { boneIndex0 = tipBoneIndex, weight0 = 1f };
-            }
 
             mesh.bindposes = bindposes;
             mesh.boneWeights = weights;
             mesh.RecalculateBounds();
         }
 
-        private static float ProjectOntoSpine(Vector3 point, Vector3[] spine)
+        private static BoneWeight EvaluateSplineWeight(float s, float[] knots, int[] boneIds)
         {
-            float bestDistSq = float.MaxValue;
-            float bestParam = 0f;
+            s = Mathf.Clamp01(s);
+            if (s <= knots[0] + 1e-4f)
+                return new BoneWeight { boneIndex0 = boneIds[0], weight0 = 1f };
+            if (s >= knots[knots.Length - 1] - 1e-4f)
+                return new BoneWeight { boneIndex0 = boneIds[boneIds.Length - 1], weight0 = 1f };
 
-            for (int i = 0; i < spine.Length - 1; i++)
+            int seg = 0;
+            for (int i = 0; i < knots.Length - 1; i++)
             {
-                Vector3 a = spine[i];
-                Vector3 b = spine[i + 1];
-                Vector3 ab = b - a;
-                float lenSq = ab.sqrMagnitude;
-                float t = lenSq > 1e-6f ? Mathf.Clamp01(Vector3.Dot(point - a, ab) / lenSq) : 0f;
-                Vector3 proj = a + ab * t;
-                float distSq = (point - proj).sqrMagnitude;
-                if (distSq < bestDistSq)
+                if (s >= knots[i] && s <= knots[i + 1])
                 {
-                    bestDistSq = distSq;
-                    bestParam = i + t;
+                    seg = i;
+                    break;
                 }
             }
 
-            return bestParam;
+            float span = Mathf.Max(1e-5f, knots[seg + 1] - knots[seg]);
+            float t = Mathf.Clamp01((s - knots[seg]) / span);
+            float smooth = t * t * (3f - 2f * t);
+            float wA = 1f - smooth;
+            float wB = smooth;
+
+            if (wB <= 0.001f)
+                return new BoneWeight { boneIndex0 = boneIds[seg], weight0 = 1f };
+            if (wA <= 0.001f)
+                return new BoneWeight { boneIndex0 = boneIds[seg + 1], weight0 = 1f };
+
+            return new BoneWeight
+            {
+                boneIndex0 = boneIds[seg],
+                weight0 = wA,
+                boneIndex1 = boneIds[seg + 1],
+                weight1 = wB
+            };
+        }
+
+        private static List<Vector3> CollectUniqueHeadLocalPoints(int[] tris, Vector3[] vertices, Matrix4x4 headBindpose)
+        {
+            var seen = new HashSet<int>(tris);
+            var pts = new List<Vector3>(seen.Count);
+            foreach (int vi in seen)
+                pts.Add(headBindpose.MultiplyPoint3x4(vertices[vi]));
+            return pts;
+        }
+
+        private static bool IsNearAny(Vector3 point, List<Vector3> candidates, float maxDistSq)
+        {
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                if ((candidates[i] - point).sqrMagnitude <= maxDistSq)
+                    return true;
+            }
+            return false;
         }
     }
 }

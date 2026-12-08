@@ -282,7 +282,10 @@ namespace ChristmasTree.Shifts
             hips.useGravity = false;
 
             if (activeRagdoll != null)
+            {
+                activeRagdoll.ZeroAllVelocities();
                 activeRagdoll.SetRagdollLimp(true);
+            }
 
             Vector3 startPos = hips.position;
             Quaternion startRot = hips.rotation;
@@ -320,23 +323,27 @@ namespace ChristmasTree.Shifts
                 bed = RoomAssignmentManager.Instance.GetBedForClient(IsSpawned ? OwnerId : 0);
 
             bool wasPassedOut = IsPassedOut.Value;
-            Vector3 standPos = bed != null ? bed.GetSafeWakeStandPosition() : transform.position + Vector3.up * 1.0f;
+            float safeHipsHeight = activeRagdoll != null ? activeRagdoll.HipGroundOffset + 0.25f : 1.15f;
+            Collider[] playerCols = activeRagdoll != null ? activeRagdoll.RagdollColliders : null;
+            Vector3 standPos;
+            if (bed != null)
+            {
+                standPos = bed.GetSafeWakeStandPosition(safeHipsHeight, playerCols);
+            }
+            else
+            {
+                Vector3 basePos = activeRagdoll != null && activeRagdoll.RagdollHips != null ? activeRagdoll.RagdollHips.position : transform.position;
+                standPos = basePos + Vector3.up * safeHipsHeight;
+                if (Physics.Raycast(basePos + Vector3.up * 1.5f, Vector3.down, out RaycastHit hit, 4f, ~(1 << 2), QueryTriggerInteraction.Ignore))
+                    standPos = new Vector3(basePos.x, hit.point.y + safeHipsHeight, basePos.z);
+            }
             float wakeYaw = bed != null ? bed.WakeStandWorldRotation.eulerAngles.y : transform.eulerAngles.y;
 
             if (wasPassedOut && (!IsSpawned || IsOwner))
                 ShiftUI.Instance?.BeginIntroBlackout(0.45f, 1.8f);
 
             if (activeRagdoll != null && activeRagdoll.RagdollHips != null)
-            {
-                Rigidbody hips = activeRagdoll.RagdollHips;
-                hips.isKinematic = false;
-                hips.useGravity = true;
-                hips.position = standPos;
-                hips.linearVelocity = Vector3.zero;
-                hips.angularVelocity = Vector3.zero;
-                activeRagdoll.SetRagdollLimp(false, wakeYaw);
-                activeRagdoll.SyncCloneToRagdoll(wakeYaw);
-            }
+                activeRagdoll.TeleportStanding(standPos, wakeYaw);
 
             if (bed != null)
                 SetIgnoreBedCollisions(bed.BedColliders, false);
@@ -402,7 +409,10 @@ namespace ChristmasTree.Shifts
                 hips.position = bed.SleepWorldPosition;
                 hips.rotation = bed.SleepWorldRotation;
                 if (activeRagdoll != null)
+                {
+                    activeRagdoll.ZeroAllVelocities();
                     activeRagdoll.SetRagdollLimp(true);
+                }
             }
 
             yield return new WaitForSecondsRealtime(Mathf.Max(0.1f, wakeDelaySeconds));

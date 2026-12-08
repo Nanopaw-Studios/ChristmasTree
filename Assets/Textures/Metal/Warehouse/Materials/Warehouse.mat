@@ -171,16 +171,16 @@ Material:
     - _AddPrecomputedVelocity: 0
     - _AlphaClip: 0
     - _AlphaToMask: 0
-    - _BaseMetallic: 0.769
-    - _BaseScale: 0.25
-    - _BaseSmoothness: 0.605
+    - _BaseMetallic: 0.87
+    - _BaseScale: 0.15
+    - _BaseSmoothness: 0.732
     - _Blend: 0
     - _BlendModePreserveSpecular: 1
     - _BottomBumpScale: 1
     - _BottomMetallic: 0
     - _BottomScale: 0.5
     - _BottomSmoothness: 0.25
-    - _BumpScale: 1
+    - _BumpScale: 2
     - _ClearCoatMask: 0
     - _ClearCoatSmoothness: 0
     - _ClipSnowExclusions: 0

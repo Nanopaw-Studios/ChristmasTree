@@ -147,13 +147,7 @@ namespace ChristmasTree
             _jumpQueued = false;
             _pendingBoostVy = 0f;
             if (activeRagdoll != null && activeRagdoll.RagdollHips != null)
-            {
-                activeRagdoll.RagdollHips.position = standPos;
-                activeRagdoll.RagdollHips.linearVelocity = Vector3.zero;
-                activeRagdoll.RagdollHips.angularVelocity = Vector3.zero;
-                activeRagdoll.SetRagdollLimp(false, wakeYaw);
-                activeRagdoll.SyncCloneToRagdoll(wakeYaw);
-            }
+                activeRagdoll.TeleportStanding(standPos, wakeYaw);
         }
 
         public bool IsRemoteProxy { get; set; }

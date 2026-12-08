@@ -56,10 +56,12 @@ namespace ChristmasTree.Shifts
             ? sleepAnchor.TransformPoint(sleepCameraLocalOffset)
             : transform.TransformPoint(sleepPositionOffset + sleepCameraLocalOffset);
 
-        public Vector3 GetSafeWakeStandPosition()
+        public Vector3 GetSafeWakeStandPosition(float hipsClearanceAboveFloor = 1.15f, Collider[] ignoreColliders = null)
         {
             Vector3 bedCenter = transform.position;
             Vector3 rayOrigin = bedCenter + Vector3.up * 0.9f;
+            float safeClearance = Mathf.Max(1.05f, hipsClearanceAboveFloor);
+            float expectedFloorY = bedCenter.y - 0.69f;
             Vector3[] candidates =
             {
                 WakeStandWorldPosition,
@@ -75,11 +77,16 @@ namespace ChristmasTree.Shifts
                 Vector3 c = candidates[i];
                 Vector3 delta = new Vector3(c.x - rayOrigin.x, 0f, c.z - rayOrigin.z);
                 float dist = delta.magnitude;
-                if (dist > 0.05f && HasWallBetween(rayOrigin, delta / dist, dist, mask))
+                if (dist > 0.05f && HasWallBetween(rayOrigin, delta / dist, dist, mask, ignoreColliders))
                     continue;
 
-                if (Physics.Raycast(new Vector3(c.x, rayOrigin.y + 0.5f, c.z), Vector3.down, out RaycastHit floorHit, 3.5f, mask, QueryTriggerInteraction.Ignore))
-                    c.y = floorHit.point.y + 0.95f;
+                if (!Physics.Raycast(new Vector3(c.x, rayOrigin.y + 0.25f, c.z), Vector3.down, out RaycastHit floorHit, 3.0f, mask, QueryTriggerInteraction.Ignore))
+                    continue;
+
+                if (floorHit.normal.y < 0.7f || Mathf.Abs(floorHit.point.y - expectedFloorY) > 0.8f)
+                    continue;
+
+                c.y = floorHit.point.y + safeClearance;
 
                 Vector3 capBot = new Vector3(c.x, c.y - 0.30f, c.z);
                 Vector3 capTop = new Vector3(c.x, c.y + 0.55f, c.z);
@@ -87,26 +94,38 @@ namespace ChristmasTree.Shifts
                 bool blocked = false;
                 for (int j = 0; j < overlaps.Length; j++)
                 {
-                    if (overlaps[j] != null && !overlaps[j].transform.IsChildOf(transform))
-                    {
-                        blocked = true;
-                        break;
-                    }
+                    Collider col = overlaps[j];
+                    if (col == null || col.transform.IsChildOf(transform) || IsIgnoredCollider(col, ignoreColliders))
+                        continue;
+                    blocked = true;
+                    break;
                 }
                 if (!blocked)
                     return c;
             }
 
-            return SleepWorldPosition + Vector3.up * 0.65f;
+            return WakeStandWorldPosition + Vector3.up * 0.35f;
         }
 
-        private bool HasWallBetween(Vector3 origin, Vector3 dir, float dist, int mask)
+        private bool HasWallBetween(Vector3 origin, Vector3 dir, float dist, int mask, Collider[] ignoreColliders)
         {
             RaycastHit[] hits = Physics.RaycastAll(origin, dir, dist, mask, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < hits.Length; i++)
             {
                 Collider col = hits[i].collider;
-                if (col != null && !col.transform.IsChildOf(transform))
+                if (col != null && !col.transform.IsChildOf(transform) && !IsIgnoredCollider(col, ignoreColliders))
+                    return true;
+            }
+            return false;
+        }
+
+        private static bool IsIgnoredCollider(Collider col, Collider[] ignoreColliders)
+        {
+            if (ignoreColliders == null)
+                return false;
+            for (int i = 0; i < ignoreColliders.Length; i++)
+            {
+                if (ignoreColliders[i] == col)
                     return true;
             }
             return false;

@@ -25,6 +25,9 @@ namespace ChristmasTree
 
         private float _currentIkWeight;
         private Collider[] _ragdollColliders;
+        private Rigidbody[] _ragdollBodies;
+        private Vector3[] _bindOffsetsFromHips;
+        private Quaternion[] _bindRotsFromHips;
         private ActiveRagdollJoint[] _joints;
         private bool[,] _adjacentPairs;
         private Quaternion _hipsBindOffset = Quaternion.identity;
@@ -77,8 +80,17 @@ namespace ChristmasTree
                 ragdollHips.maxAngularVelocity = 50f;
                 ragdollHips.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
 
-                foreach (var rb in ragdollHips.GetComponentsInChildren<Rigidbody>(true))
+                _ragdollBodies = ragdollHips.GetComponentsInChildren<Rigidbody>(true);
+                _bindOffsetsFromHips = new Vector3[_ragdollBodies.Length];
+                _bindRotsFromHips = new Quaternion[_ragdollBodies.Length];
+                Quaternion invHipsRot = Quaternion.Inverse(ragdollHips.rotation);
+                for (int i = 0; i < _ragdollBodies.Length; i++)
+                {
+                    Rigidbody rb = _ragdollBodies[i];
                     rb.linearDamping = 0.08f;
+                    _bindOffsetsFromHips[i] = ragdollHips.transform.InverseTransformPoint(rb.position);
+                    _bindRotsFromHips[i] = invHipsRot * rb.rotation;
+                }
             }
         }
 
@@ -257,6 +269,61 @@ namespace ChristmasTree
             {
                 ragdollHips.angularVelocity *= 0.15f;
             }
+        }
+
+        public void ZeroAllVelocities()
+        {
+            if (_ragdollBodies == null)
+                return;
+
+            for (int i = 0; i < _ragdollBodies.Length; i++)
+            {
+                Rigidbody rb = _ragdollBodies[i];
+                if (rb == null || rb.isKinematic)
+                    continue;
+                rb.linearVelocity = Vector3.zero;
+                rb.angularVelocity = Vector3.zero;
+            }
+        }
+
+        public void TeleportStanding(Vector3 hipsWorldPos, float yaw)
+        {
+            if (ragdollHips == null)
+                return;
+
+            Quaternion hipsRot = Quaternion.Euler(0f, yaw, 0f) * _hipsBindOffset;
+            ragdollHips.isKinematic = false;
+            ragdollHips.useGravity = true;
+            ragdollHips.transform.SetPositionAndRotation(hipsWorldPos, hipsRot);
+            ragdollHips.position = hipsWorldPos;
+            ragdollHips.rotation = hipsRot;
+            ragdollHips.linearVelocity = Vector3.zero;
+            ragdollHips.angularVelocity = Vector3.zero;
+
+            if (_ragdollBodies != null && _bindOffsetsFromHips != null && _bindRotsFromHips != null)
+            {
+                for (int i = 0; i < _ragdollBodies.Length; i++)
+                {
+                    Rigidbody rb = _ragdollBodies[i];
+                    if (rb == null || rb == ragdollHips)
+                        continue;
+
+                    Vector3 targetPos = ragdollHips.transform.TransformPoint(_bindOffsetsFromHips[i]);
+                    Quaternion targetRot = hipsRot * _bindRotsFromHips[i];
+                    rb.transform.SetPositionAndRotation(targetPos, targetRot);
+                    rb.position = targetPos;
+                    rb.rotation = targetRot;
+                    if (!rb.isKinematic)
+                    {
+                        rb.linearVelocity = Vector3.zero;
+                        rb.angularVelocity = Vector3.zero;
+                    }
+                }
+            }
+
+            SetRagdollLimp(false, yaw);
+            SyncCloneToRagdoll(yaw);
+            Physics.SyncTransforms();
         }
 
         public void SyncCloneToRagdoll(float yaw)

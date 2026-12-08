@@ -35,12 +35,17 @@ namespace ChristmasTree
 
         [Header("Ambient Scheduling")]
         [SerializeField] private float ambientInitialDelay = 4f;
-        [SerializeField] private float ambientGapMin = 15f;
-        [SerializeField] private float ambientGapMax = 45f;
+        [SerializeField] private float ambientGapMin = 45f;
+        [SerializeField] private float ambientGapMax = 90f;
 
         [Header("Crossfade & Volume")]
         [Range(0f, 1f)] [SerializeField] private float musicVolume = 0.65f;
         [SerializeField] private float crossfadeDuration = 2.0f;
+
+        [Header("Quarters / Lobby Music")]
+        [SerializeField] private AudioSource ambientLobbyMusicSource;
+        [SerializeField] private float lobbyFadeDuration = 2.0f;
+        [SerializeField] private Bounds quartersBounds = new Bounds(new Vector3(52.0f, 3.0f, -42.0f), new Vector3(21.5f, 10.0f, 22.0f));
 
         [Header("Extendable Custom Playlists")]
         [SerializeField] private List<NamedMusicPlaylist> customPlaylists = new List<NamedMusicPlaylist>();
@@ -58,8 +63,17 @@ namespace ChristmasTree
         private float _nextTrackTimer = -1f;
         private bool _waitingForGap;
 
+        private float _lobbyBaseVolume = 0.1f;
+        private float _lobbyTargetVolume;
+        private bool _isPlayerInQuarters = true;
+        private bool _hasLeftQuartersOnce;
+        private bool _hasBeenInQuarters;
+        private float _quartersInitTimer;
+
         public MusicState CurrentState => _state;
         public bool HasEndingMusic => endingMusic != null;
+        public bool IsPlayerInQuarters => _isPlayerInQuarters;
+        public bool HasLeftQuartersOnce => _hasLeftQuartersOnce;
         public float MusicVolume
         {
             get => musicVolume;
@@ -77,6 +91,7 @@ namespace ChristmasTree
 
             _sourceA = CreateMusicSource("MusicSource_A");
             _sourceB = CreateMusicSource("MusicSource_B");
+            ResolveLobbyMusicSource();
         }
 
         private void Start()
@@ -86,6 +101,8 @@ namespace ChristmasTree
 
         private void Update()
         {
+            UpdateQuartersZone();
+            UpdateLobbyMusicFade();
             UpdateCrossfade();
             UpdatePlaylistScheduler();
         }
@@ -96,6 +113,11 @@ namespace ChristmasTree
             _activeCustomPlaylist = null;
             _waitingForGap = false;
             _nextTrackTimer = -1f;
+            _hasLeftQuartersOnce = false;
+            _hasBeenInQuarters = false;
+            _quartersInitTimer = 0f;
+            _isPlayerInQuarters = true;
+            _lobbyTargetVolume = menuTheme == null ? _lobbyBaseVolume : 0f;
 
             if (menuTheme != null)
                 CrossfadeToClip(menuTheme, loop: true);
@@ -107,16 +129,15 @@ namespace ChristmasTree
         {
             _state = MusicState.Ambient;
             _activeCustomPlaylist = null;
-
-            if (!HasAnyValidClip(ambientTracks))
-            {
-                StopMusic(crossfadeDuration);
-                _waitingForGap = false;
-                return;
-            }
-
-            _waitingForGap = true;
-            _nextTrackTimer = Mathf.Max(0f, ambientInitialDelay);
+            _isPlayerInQuarters = true;
+            _hasBeenInQuarters = IsLocalPlayerInQuarters(defaultIfUnknown: false);
+            _hasLeftQuartersOnce = false;
+            _quartersInitTimer = 0f;
+            ResolveLobbyMusicSource();
+            _lobbyTargetVolume = _lobbyBaseVolume;
+            _waitingForGap = false;
+            _nextTrackTimer = -1f;
+            StopMusic(crossfadeDuration);
         }
 
         public bool PlayEndingMusic()
@@ -128,6 +149,7 @@ namespace ChristmasTree
             _activeCustomPlaylist = null;
             _waitingForGap = false;
             _nextTrackTimer = -1f;
+            _lobbyTargetVolume = 0f;
             CrossfadeToClip(endingMusic, loop: false);
             return true;
         }
@@ -237,6 +259,9 @@ namespace ChristmasTree
 
         private void UpdatePlaylistScheduler()
         {
+            if (_state == MusicState.Ambient && _isPlayerInQuarters)
+                return;
+
             if (_state != MusicState.Ambient && (_state != MusicState.Custom || _activeCustomPlaylist == null))
                 return;
 
@@ -270,6 +295,120 @@ namespace ChristmasTree
                 _nextTrackTimer = UnityEngine.Random.Range(Mathf.Min(minGap, maxGap), Mathf.Max(minGap, maxGap));
                 _waitingForGap = true;
             }
+        }
+
+        private void ResolveLobbyMusicSource()
+        {
+            if (ambientLobbyMusicSource == null)
+            {
+                var lobbyGo = GameObject.Find("Ambient Lobby Music");
+                if (lobbyGo != null)
+                    ambientLobbyMusicSource = lobbyGo.GetComponent<AudioSource>();
+            }
+
+            if (ambientLobbyMusicSource != null)
+            {
+                _lobbyBaseVolume = ambientLobbyMusicSource.volume > 0f ? ambientLobbyMusicSource.volume : 0.1f;
+                _lobbyTargetVolume = _lobbyBaseVolume;
+            }
+        }
+
+        private void UpdateQuartersZone()
+        {
+            if (_state != MusicState.Ambient)
+                return;
+
+            bool inQuarters = IsLocalPlayerInQuarters(defaultIfUnknown: _isPlayerInQuarters);
+
+            if (!_hasBeenInQuarters)
+            {
+                if (inQuarters)
+                {
+                    _hasBeenInQuarters = true;
+                    _isPlayerInQuarters = true;
+                    return;
+                }
+
+                _quartersInitTimer += Time.unscaledDeltaTime;
+                if (_quartersInitTimer < 3.0f)
+                    return;
+
+                _hasBeenInQuarters = true;
+            }
+
+            if (inQuarters == _isPlayerInQuarters)
+                return;
+
+            _isPlayerInQuarters = inQuarters;
+
+            if (inQuarters)
+            {
+                _lobbyTargetVolume = _lobbyBaseVolume;
+                _waitingForGap = false;
+                _nextTrackTimer = -1f;
+                StopMusic(crossfadeDuration);
+            }
+            else
+            {
+                _lobbyTargetVolume = 0f;
+                if (!HasAnyValidClip(ambientTracks))
+                    return;
+
+                if (!_hasLeftQuartersOnce)
+                {
+                    _hasLeftQuartersOnce = true;
+                    _waitingForGap = false;
+                    _nextTrackTimer = -1f;
+                    PlayNextFromList(ambientTracks, shuffle: true, loop: false, ref _lastAmbientIndex);
+                }
+                else
+                {
+                    _waitingForGap = true;
+                    _nextTrackTimer = UnityEngine.Random.Range(
+                        Mathf.Min(ambientGapMin, ambientGapMax),
+                        Mathf.Max(ambientGapMin, ambientGapMax));
+                }
+            }
+        }
+
+        private void UpdateLobbyMusicFade()
+        {
+            if (ambientLobbyMusicSource == null)
+                return;
+
+            if (_lobbyTargetVolume > 0f && !ambientLobbyMusicSource.isPlaying)
+            {
+                ambientLobbyMusicSource.UnPause();
+                if (!ambientLobbyMusicSource.isPlaying)
+                    ambientLobbyMusicSource.Play();
+            }
+
+            float fadeRate = (_lobbyBaseVolume > 0f ? _lobbyBaseVolume : 0.1f) / Mathf.Max(0.05f, lobbyFadeDuration);
+            ambientLobbyMusicSource.volume = Mathf.MoveTowards(
+                ambientLobbyMusicSource.volume,
+                _lobbyTargetVolume,
+                fadeRate * Time.unscaledDeltaTime);
+
+            if (_lobbyTargetVolume <= 0f && ambientLobbyMusicSource.volume <= 0.0001f && ambientLobbyMusicSource.isPlaying)
+            {
+                ambientLobbyMusicSource.volume = 0f;
+                ambientLobbyMusicSource.Pause();
+            }
+        }
+
+        private bool IsLocalPlayerInQuarters(bool defaultIfUnknown)
+        {
+            Camera cam = Camera.main;
+            if (cam == null)
+                return defaultIfUnknown;
+
+            return quartersBounds.Contains(cam.transform.position);
+        }
+
+        private void OnDrawGizmosSelected()
+        {
+            Gizmos.color = Color.cyan;
+            Gizmos.DrawWireCube(quartersBounds.center, quartersBounds.size);
         }
 
         private void PlayNextFromList(List<AudioClip> list, bool shuffle, bool loop, ref int indexCursor)

@@ -26,6 +26,7 @@ namespace ChristmasTree
         [SerializeField] private float thirdPersonWallPadding = 0.12f;
 
         [Header("Camera Feel")]
+        [SerializeField] private float mouseSmoothing = 18f;
         [SerializeField] private float sprintFovBoost = 5.5f;
         [SerializeField] private float headbobAmplitude = 0.045f;
         [SerializeField] private float headbobFrequency = 9.5f;
@@ -33,6 +34,8 @@ namespace ChristmasTree
 
         private float _yaw;
         private float _pitch;
+        private float _targetYaw;
+        private float _targetPitch;
         private bool _controlsEnabled;
         private float _shakeAmplitude;
         private bool _isCarrying;
@@ -89,7 +92,8 @@ namespace ChristmasTree
                 _sprintHeld = false;
                 _jumpQueued = false;
                 _hasYawClamp = maxYawOffset > 0f;
-                _yawClampCenter = _yaw;
+                _targetYaw = _yaw;
+                _yawClampCenter = _targetYaw;
                 _yawClampHalfRange = maxYawOffset;
             }
             else
@@ -143,6 +147,8 @@ namespace ChristmasTree
         {
             _yaw = wakeYaw;
             _pitch = 0f;
+            _targetYaw = wakeYaw;
+            _targetPitch = 0f;
             _isRagdolled = false;
             _airborneTime = 0f;
             _fallingTime = 0f;
@@ -204,6 +210,12 @@ namespace ChristmasTree
             set => mouseSensitivity = Mathf.Clamp(value, 0.04f, 0.6f);
         }
 
+        public float MouseSmoothing
+        {
+            get => mouseSmoothing;
+            set => mouseSmoothing = Mathf.Max(0f, value);
+        }
+
         public bool ControlsEnabled => _controlsEnabled;
 
         public void Configure(
@@ -230,6 +242,8 @@ namespace ChristmasTree
                 float xAngle = cameraPivot.localEulerAngles.x;
                 _pitch = xAngle > 180f ? xAngle - 360f : xAngle;
             }
+            _targetYaw = _yaw;
+            _targetPitch = _pitch;
         }
 
         private void Start()
@@ -246,6 +260,8 @@ namespace ChristmasTree
         public void SetControlsEnabled(bool enabled)
         {
             _controlsEnabled = enabled;
+            _targetYaw = _yaw;
+            _targetPitch = _pitch;
             Cursor.lockState = enabled ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !enabled;
             if (leftHand != null) leftHand.gameObject.SetActive(enabled);
@@ -322,13 +338,25 @@ namespace ChristmasTree
             if (mouse != null)
             {
                 Vector2 delta = mouse.delta.ReadValue();
-                _yaw += delta.x * mouseSensitivity;
+                _targetYaw += delta.x * mouseSensitivity;
                 if (_hasYawClamp)
                 {
-                    float offset = Mathf.DeltaAngle(_yawClampCenter, _yaw);
-                    _yaw = _yawClampCenter + Mathf.Clamp(offset, -_yawClampHalfRange, _yawClampHalfRange);
+                    float offset = Mathf.DeltaAngle(_yawClampCenter, _targetYaw);
+                    _targetYaw = _yawClampCenter + Mathf.Clamp(offset, -_yawClampHalfRange, _yawClampHalfRange);
                 }
-                _pitch = Mathf.Clamp(_pitch - delta.y * mouseSensitivity, -82f, 82f);
+                _targetPitch = Mathf.Clamp(_targetPitch - delta.y * mouseSensitivity, -82f, 82f);
+            }
+
+            if (mouseSmoothing > 0f)
+            {
+                float t = 1f - Mathf.Exp(-mouseSmoothing * Time.deltaTime);
+                _yaw = Mathf.Lerp(_yaw, _targetYaw, t);
+                _pitch = Mathf.Lerp(_pitch, _targetPitch, t);
+            }
+            else
+            {
+                _yaw = _targetYaw;
+                _pitch = _targetPitch;
             }
         }
 

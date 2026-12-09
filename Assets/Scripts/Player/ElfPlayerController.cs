@@ -76,12 +76,17 @@ namespace ChristmasTree
         private float _headbobWeight;
         private float _strafeTilt;
         private float _landDip;
+        private bool _hasScanTether;
+        private Vector3 _scanTetherAnchor;
+        private float _scanTetherMaxRadius = 2.8f;
+        private float _scanTetherSoftStart = 2.15f;
 
         public void SetUpgradeSpeedMultiplier(float multiplier) => _upgradeSpeedMultiplier = Mathf.Clamp(multiplier, 0.5f, 3.0f);
         public void SetUpgradeJumpMultiplier(float multiplier) => _upgradeJumpMultiplier = Mathf.Clamp(multiplier, 0.5f, 2.5f);
 
         public bool IsSleepLocked => _sleepLocked;
         public bool IsMinigameLocked => _minigameLocked;
+        public bool HasScanTether => _hasScanTether;
 
         public void SetScanMovementLock(bool locked, float maxYawOffset = 180f)
         {
@@ -99,6 +104,19 @@ namespace ChristmasTree
             else
             {
                 _hasYawClamp = false;
+            }
+        }
+
+        public void SetScanTether(bool active, Vector3 anchorWorldPos, float maxRadius = 2.8f)
+        {
+            _hasScanTether = active;
+            if (active)
+            {
+                _movementLocked = false;
+                _hasYawClamp = false;
+                _scanTetherAnchor = anchorWorldPos;
+                _scanTetherMaxRadius = Mathf.Max(0.75f, maxRadius);
+                _scanTetherSoftStart = _scanTetherMaxRadius * 0.76f;
             }
         }
 
@@ -445,6 +463,14 @@ namespace ChristmasTree
                 {
                     _recoverTimer = 0f;
                 }
+                if (_hasScanTether)
+                {
+                    Vector3 ragVel = hips.linearVelocity;
+                    Vector3 ragHoriz = new Vector3(ragVel.x, 0f, ragVel.z);
+                    float ragVy = ragVel.y;
+                    ApplyScanTetherConstraint(hips, ref ragHoriz, ref ragVy);
+                    hips.linearVelocity = new Vector3(ragHoriz.x, ragVy, ragHoriz.z);
+                }
                 activeRagdoll.SyncCloneToRagdoll(_yaw);
                 return;
             }
@@ -526,6 +552,9 @@ namespace ChristmasTree
             }
             _jumpQueued = false;
 
+            if (_hasScanTether)
+                ApplyScanTetherConstraint(hips, ref newHoriz, ref vy);
+
             hips.linearVelocity = new Vector3(newHoriz.x, vy, newHoriz.z);
 
             if (!jumpedOrBoosted && _isGrounded && Time.time > _jumpGraceUntil && currentVel.y > -4.5f)
@@ -537,6 +566,50 @@ namespace ChristmasTree
             }
 
             activeRagdoll.SyncCloneToRagdoll(_yaw);
+        }
+
+        private void ApplyScanTetherConstraint(Rigidbody hips, ref Vector3 horizVel, ref float vy)
+        {
+            Vector3 toPlayer = hips.position - _scanTetherAnchor;
+            Vector3 horizDelta = new Vector3(toPlayer.x, 0f, toPlayer.z);
+            float dist = horizDelta.magnitude;
+
+            if (dist > _scanTetherSoftStart)
+            {
+                Vector3 outwardDir = horizDelta / dist;
+                float outwardSpeed = Vector3.Dot(horizVel, outwardDir);
+                Vector3 tangentVel = horizVel - outwardDir * outwardSpeed;
+
+                if (dist < _scanTetherMaxRadius)
+                {
+                    float tension = Mathf.InverseLerp(_scanTetherSoftStart, _scanTetherMaxRadius, dist);
+                    if (outwardSpeed > 0f)
+                        outwardSpeed *= (1f - tension * 0.92f);
+                    float pullBack = tension * tension * 5.5f;
+                    horizVel = tangentVel + outwardDir * (outwardSpeed - pullBack);
+                }
+                else
+                {
+                    float overshoot = dist - _scanTetherMaxRadius;
+                    float dampedOutward = outwardSpeed > 0f ? 0f : outwardSpeed;
+                    float snapBack = Mathf.Min(overshoot * 14f + 1.8f, 12f);
+                    horizVel = tangentVel + outwardDir * (dampedOutward - snapBack);
+                }
+            }
+
+            float dist3d = toPlayer.magnitude;
+            float max3d = _scanTetherMaxRadius + 0.9f;
+            if (dist3d > max3d)
+            {
+                Vector3 dir3d = toPlayer / dist3d;
+                Vector3 fullVel = new Vector3(horizVel.x, vy, horizVel.z);
+                float out3d = Vector3.Dot(fullVel, dir3d);
+                if (out3d > 0f)
+                    fullVel -= dir3d * out3d;
+                fullVel -= dir3d * Mathf.Min((dist3d - max3d) * 12f + 1.5f, 10f);
+                horizVel = new Vector3(fullVel.x, 0f, fullVel.z);
+                vy = fullVel.y;
+            }
         }
 
         private bool CheckGrounded(Vector3 hipsPos, out float groundY)

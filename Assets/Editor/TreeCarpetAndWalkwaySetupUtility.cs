@@ -103,8 +103,11 @@ namespace ChristmasTree.Editor
             var tris = new List<int>();
 
             float rInner = CircleRadius - BevelWidth;
-            int centerIdx = AddVertex(verts, normals, uvs, new Vector3(0f, CarpetTopY, 0f), Vector3.up);
+            float rHoleEdge = PedestalRingInner;
+            float rHoleTop = PedestalRingInner + BevelWidth;
 
+            var holeEdgeRing = new int[CircleSegments];
+            var holeTopRing = new int[CircleSegments];
             var topRing = new int[CircleSegments];
             var outerRing = new int[CircleSegments];
             for (int i = 0; i < CircleSegments; i++)
@@ -112,6 +115,10 @@ namespace ChristmasTree.Editor
                 float angle = (i / (float)CircleSegments) * Mathf.PI * 2f;
                 float c = Mathf.Cos(angle);
                 float s = Mathf.Sin(angle);
+
+                Vector3 innerEdgeNormal = new Vector3(-c * 0.45f, 0.89f, -s * 0.45f).normalized;
+                holeEdgeRing[i] = AddVertex(verts, normals, uvs, new Vector3(c * rHoleEdge, 0f, s * rHoleEdge), innerEdgeNormal);
+                holeTopRing[i] = AddVertex(verts, normals, uvs, new Vector3(c * rHoleTop, CarpetTopY, s * rHoleTop), Vector3.up);
 
                 topRing[i] = AddVertex(verts, normals, uvs, new Vector3(c * rInner, CarpetTopY, s * rInner), Vector3.up);
 
@@ -122,7 +129,8 @@ namespace ChristmasTree.Editor
             for (int i = 0; i < CircleSegments; i++)
             {
                 int next = (i + 1) % CircleSegments;
-                AddTri(tris, centerIdx, topRing[next], topRing[i]);
+                AddQuad(tris, holeEdgeRing[i], holeEdgeRing[next], holeTopRing[next], holeTopRing[i]);
+                AddQuad(tris, holeTopRing[i], holeTopRing[next], topRing[next], topRing[i]);
 
                 float midAngle = ((i + 0.5f) / CircleSegments) * Mathf.PI * 2f;
                 float mx = Mathf.Cos(midAngle) * CircleRadius;
@@ -417,7 +425,14 @@ namespace ChristmasTree.Editor
             }
             else
             {
-                EditorUtility.CopySerialized(built, existing);
+                existing.Clear();
+                existing.vertices = built.vertices;
+                existing.normals = built.normals;
+                existing.tangents = built.tangents;
+                existing.uv = built.uv;
+                existing.uv2 = built.uv2;
+                existing.triangles = built.triangles;
+                existing.RecalculateBounds();
                 UnityEngine.Object.DestroyImmediate(built);
             }
 

@@ -1,6 +1,7 @@
 using System.Collections;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
+using UnityEngine.UI;
 
 namespace ChristmasTree
 {
@@ -23,6 +24,7 @@ namespace ChristmasTree
         [SerializeField] private float riseDuration = 5.4f;
         [SerializeField] private float lockHoldDuration = 1.5f;
         [SerializeField] private float returnDuration = 1.0f;
+        [SerializeField] private float letterboxHeightNormalized = 0.135f;
         [SerializeField] private bool playRiseCinematic = true;
 
         private bool _isUpright;
@@ -32,6 +34,9 @@ namespace ChristmasTree
         private Camera _cinematicCamera;
         private Camera _disabledPlayerCamera;
         private ElfPlayerController _lockedPlayer;
+        private GameObject _letterboxCanvasGo;
+        private RectTransform _letterboxTopBar;
+        private RectTransform _letterboxBottomBar;
 
         private bool _cachedRaisedPositions;
         private Vector3 _platformRaisedLocalPos;
@@ -276,6 +281,8 @@ namespace ChristmasTree
                 _disabledPlayerCamera = playerCam;
                 _disabledPlayerCamera.enabled = false;
                 _cinematicCamera.enabled = true;
+                CreateLetterboxOverlay();
+                SetLetterboxProgress(0f);
             }
 
             if (ChristmasAudio.Instance != null)
@@ -308,17 +315,23 @@ namespace ChristmasTree
 
                 if (useCinematicCam && _cinematicCamera != null)
                 {
+                    SetLetterboxProgress(Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(rawU / 0.40f)));
                     Vector3 baseTargetPos = Vector3.Lerp(pitCamArrivePos, pitCamEndPos, driftU);
                     Vector3 pos = Vector3.Lerp(playerStartPos, baseTargetPos, enterU);
                     Quaternion targetRot = Quaternion.LookRotation(pitLookTarget - pos, Vector3.up);
-                    Vector3 shake = ComputeShake(hatchU * 0.06f, 32f);
+                    float hatchShake = hatchU * 0.14f;
+                    Vector3 shake = ComputeShake(hatchShake, 36f);
+                    Quaternion shakeRot = ComputeShakeRotation(hatchShake * 3.5f, 36f);
                     _cinematicCamera.transform.position = pos + shake;
-                    _cinematicCamera.transform.rotation = Quaternion.Slerp(playerStartRot, targetRot, enterU);
+                    _cinematicCamera.transform.rotation = Quaternion.Slerp(playerStartRot, targetRot, enterU) * shakeRot;
                     _cinematicCamera.fieldOfView = Mathf.Lerp(baseFov, 58f, enterU);
                 }
 
                 yield return null;
             }
+
+            if (useCinematicCam)
+                SetLetterboxProgress(1f);
 
             ApplyHatchOpenProgress(1f);
 
@@ -355,9 +368,9 @@ namespace ChristmasTree
                     float finalLookY = Mathf.Lerp(-0.5f, 19.0f, lookT);
                     Vector3 lookAt = origin + new Vector3(0f, finalLookY, 0f);
 
-                    float rumble = Mathf.Sin(rawU * Mathf.PI) * 0.09f + 0.025f;
-                    _cinematicCamera.transform.position = camPos + ComputeShake(rumble, 38f);
-                    _cinematicCamera.transform.rotation = Quaternion.LookRotation(lookAt - camPos, Vector3.up);
+                    float rumble = Mathf.Sin(rawU * Mathf.PI) * 0.24f + 0.07f;
+                    _cinematicCamera.transform.position = camPos + ComputeShake(rumble, 42f);
+                    _cinematicCamera.transform.rotation = Quaternion.LookRotation(lookAt - camPos, Vector3.up) * ComputeShakeRotation(rumble * 3.2f, 42f);
                     _cinematicCamera.fieldOfView = Mathf.Lerp(58f, 72f, moveU);
                 }
 
@@ -395,10 +408,10 @@ namespace ChristmasTree
 
                 if (useCinematicCam && _cinematicCamera != null)
                 {
-                    float impactShake = Mathf.Exp(-holdElapsed * 7.0f) * 0.28f;
+                    float impactShake = Mathf.Exp(-holdElapsed * 5.8f) * 0.65f;
                     Vector3 pos = Vector3.Lerp(heroCamPos, heroDriftEnd, Mathf.SmoothStep(0f, 1f, u));
-                    _cinematicCamera.transform.position = pos + ComputeShake(impactShake, 48f);
-                    _cinematicCamera.transform.rotation = Quaternion.LookRotation(heroLookTarget - pos, Vector3.up);
+                    _cinematicCamera.transform.position = pos + ComputeShake(impactShake, 52f);
+                    _cinematicCamera.transform.rotation = Quaternion.LookRotation(heroLookTarget - pos, Vector3.up) * ComputeShakeRotation(impactShake * 3.8f, 52f);
                 }
 
                 yield return null;
@@ -421,6 +434,7 @@ namespace ChristmasTree
                 {
                     retElapsed += Time.deltaTime;
                     float u = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(retElapsed / returnDuration));
+                    SetLetterboxProgress(1f - u);
                     Vector3 targetPos = _disabledPlayerCamera.transform.position;
                     Quaternion targetRot = _disabledPlayerCamera.transform.rotation;
                     _cinematicCamera.transform.position = Vector3.Lerp(fromPos, targetPos, u);
@@ -481,8 +495,61 @@ namespace ChristmasTree
             }
         }
 
+        private void CreateLetterboxOverlay()
+        {
+            DestroyLetterboxOverlay();
+
+            _letterboxCanvasGo = new GameObject("TreeRiseLetterboxCanvas");
+            var canvas = _letterboxCanvasGo.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 500;
+
+            _letterboxTopBar = CreateLetterboxBar(_letterboxCanvasGo.transform, "LetterboxTop", new Vector2(0f, 1f), new Vector2(1f, 1f));
+            _letterboxBottomBar = CreateLetterboxBar(_letterboxCanvasGo.transform, "LetterboxBottom", new Vector2(0f, 0f), new Vector2(1f, 0f));
+        }
+
+        private static RectTransform CreateLetterboxBar(Transform parent, string name, Vector2 anchorMin, Vector2 anchorMax)
+        {
+            var barGo = new GameObject(name);
+            barGo.transform.SetParent(parent, false);
+            var img = barGo.AddComponent<Image>();
+            img.color = Color.black;
+            img.raycastTarget = false;
+
+            var rt = barGo.GetComponent<RectTransform>();
+            rt.anchorMin = anchorMin;
+            rt.anchorMax = anchorMax;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+            return rt;
+        }
+
+        private void SetLetterboxProgress(float progress)
+        {
+            float p = Mathf.Clamp01(progress);
+            float h = letterboxHeightNormalized * p;
+
+            if (_letterboxTopBar != null)
+                _letterboxTopBar.anchorMin = new Vector2(0f, 1f - h);
+            if (_letterboxBottomBar != null)
+                _letterboxBottomBar.anchorMax = new Vector2(1f, h);
+        }
+
+        private void DestroyLetterboxOverlay()
+        {
+            if (_letterboxCanvasGo != null)
+            {
+                Destroy(_letterboxCanvasGo);
+                _letterboxCanvasGo = null;
+            }
+            _letterboxTopBar = null;
+            _letterboxBottomBar = null;
+        }
+
         private void RestorePlayerCameraAndControls()
         {
+            DestroyLetterboxOverlay();
+
             if (_disabledPlayerCamera != null)
             {
                 _disabledPlayerCamera.enabled = true;
@@ -524,6 +591,17 @@ namespace ChristmasTree
                 Mathf.Sin(t * 1.13f) * amplitude,
                 Mathf.Cos(t * 1.37f) * amplitude,
                 Mathf.Sin(t * 0.89f) * amplitude * 0.5f);
+        }
+
+        private static Quaternion ComputeShakeRotation(float amplitude, float frequency)
+        {
+            if (amplitude <= 0.0001f)
+                return Quaternion.identity;
+            float t = Time.time * frequency;
+            return Quaternion.Euler(
+                Mathf.Sin(t * 1.41f) * amplitude * 1.4f,
+                Mathf.Cos(t * 1.17f) * amplitude * 1.1f,
+                Mathf.Sin(t * 1.73f) * amplitude * 2.2f);
         }
 
         private void OnTriggerEnter(Collider other)

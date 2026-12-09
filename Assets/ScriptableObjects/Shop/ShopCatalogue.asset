@@ -13,10 +13,14 @@ MonoBehaviour:
   m_Name: ShopCatalogue
   m_EditorClassIdentifier: Assembly-CSharp::ChristmasTree.Economy.ShopCatalogue
   items:
-  - {fileID: 11400000, guid: b19df806b57ff1e41886c9d638ce2d0e, type: 2}
+  - {fileID: 11400000, guid: f1141535987f4ef45acf4caa80412aed, type: 2}
+  - {fileID: 11400000, guid: 81c1b1769ee5ed44489aba5977055ab4, type: 2}
+  - {fileID: 11400000, guid: b78f53bb8d453e146b31dd4bd32231e5, type: 2}
+  - {fileID: 11400000, guid: 535c3a338543db34abe8250917d4b48f, type: 2}
+  - {fileID: 11400000, guid: 41490f3f5a6774c45b52804225448472, type: 2}
+  - {fileID: 11400000, guid: ecb5f49a5e8af364abbfe0a83d71a247, type: 2}
   - {fileID: 11400000, guid: 9cc12b284317bf24e9bc461c95ca4ef6, type: 2}
-  - {fileID: 11400000, guid: 63bb32a79029c604d9aaeedc4689c945, type: 2}
-  - {fileID: 11400000, guid: ddc742a01d7f8b248a0baadea068047b, type: 2}
+  - {fileID: 11400000, guid: b19df806b57ff1e41886c9d638ce2d0e, type: 2}
   - {fileID: 11400000, guid: ddc742a01d7f8b248a0baadea068047b, type: 2}
   upgrades:
   - {fileID: 11400000, guid: c178e88df6f60b94087635736ac68478, type: 2}

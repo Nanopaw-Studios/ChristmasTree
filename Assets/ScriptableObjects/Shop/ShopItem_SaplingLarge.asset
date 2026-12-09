@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 61067a64360911f438ed32cf132e0d23, type: 3}
+  m_Name: ShopItem_SaplingLarge
+  m_EditorClassIdentifier: Assembly-CSharp::ChristmasTree.Economy.ShopItemDefinition
+  entryId: item_sapling_large
+  displayName: Large Sapling
+  description: Grows large branches
+  icon: {fileID: 0}
+  pricePmc: 40
+  category: 0
+  available: 1
+  itemPrefab: {fileID: 8570185001820116675, guid: 8c0b74da30f4aa640ac41b6e19b92f3e, type: 3}
+  randomVariantPrefabs: []
+  maxStockPerShift: -1
+  deliveryImpulseMultiplier: 1
+  spawnEulerOffset: {x: 0, y: 0, z: 0}

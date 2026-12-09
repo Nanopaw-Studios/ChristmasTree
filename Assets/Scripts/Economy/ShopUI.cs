@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 namespace ChristmasTree.Economy
@@ -25,8 +26,36 @@ namespace ChristmasTree.Economy
         [SerializeField] private Image itemsTabImage;
         [SerializeField] private Image upgradesTabImage;
 
+        [Header("Scrolling")]
+        [SerializeField] private float scrollStep = 170f;
+        [SerializeField] private float scrollSmoothSpeed = 14f;
+        [SerializeField] private float scrollAimMaxDistance = 7.0f;
+
+        private struct RowButtonEntry
+        {
+            public RectTransform RowRt;
+            public ShopButtonInteractable Button;
+            public bool BaseInteractable;
+        }
+
         private readonly List<GameObject> _spawnedRows = new List<GameObject>();
+        private readonly List<RowButtonEntry> _rowButtons = new List<RowButtonEntry>();
         private ShopCategory _activeTab = ShopCategory.Items;
+
+        private RectTransform _viewportRt;
+        private RectTransform _itemsContainerRt;
+        private GameObject _scrollbarTrack;
+        private Image _scrollbarThumb;
+        private float _targetScrollOffset;
+        private float _currentScrollOffset;
+        private float _maxScrollOffset;
+        private float _viewportHeight;
+        private float _contentHeight;
+        private float _itemsBaseY = -256f;
+
+        public float CurrentScrollOffset => _currentScrollOffset;
+        public float MaxScrollOffset => _maxScrollOffset;
+        public int SpawnedRowCount => _spawnedRows.Count;
 
         private static readonly Color ActiveTabColor = new Color(1f, 1f, 1f, 1f);
         private static readonly Color InactiveTabColor = new Color(0.32f, 0.36f, 0.42f, 0.90f);
@@ -36,9 +65,38 @@ namespace ChristmasTree.Economy
         private void Awake()
         {
             ResolveReferences();
+            EnsureScrollViewport();
             ConfigureTabButtons();
             if (itemRowTemplate != null)
                 itemRowTemplate.SetActive(false);
+        }
+
+        private void Update()
+        {
+            Mouse mouse = Mouse.current;
+            if (mouse != null && _maxScrollOffset > 0.5f && IsLocalPlayerAimingAtShopScreen())
+            {
+                float scrollY = mouse.scroll.ReadValue().y;
+                if (Mathf.Abs(scrollY) > 0.01f)
+                    ScrollBy(-Mathf.Sign(scrollY) * scrollStep);
+            }
+
+            if (_itemsContainerRt != null && !Mathf.Approximately(_currentScrollOffset, _targetScrollOffset))
+            {
+                float t = 1f - Mathf.Exp(-scrollSmoothSpeed * Time.deltaTime);
+                _currentScrollOffset = Mathf.Lerp(_currentScrollOffset, _targetScrollOffset, t);
+                if (Mathf.Abs(_currentScrollOffset - _targetScrollOffset) < 0.25f)
+                    _currentScrollOffset = _targetScrollOffset;
+
+                _itemsContainerRt.anchoredPosition = new Vector2(0f, _currentScrollOffset);
+                UpdateScrollbarVisual();
+                UpdateRowColliderClipping();
+            }
+        }
+
+        public void ScrollBy(float delta)
+        {
+            _targetScrollOffset = Mathf.Clamp(_targetScrollOffset + delta, 0f, _maxScrollOffset);
         }
 
         private void OnEnable()
@@ -145,6 +203,8 @@ namespace ChristmasTree.Economy
                 return;
 
             _activeTab = tab;
+            _targetScrollOffset = 0f;
+            _currentScrollOffset = 0f;
             UpdateTabVisuals();
             RebuildCatalogueRows();
         }
@@ -208,9 +268,12 @@ namespace ChristmasTree.Economy
                     Destroy(_spawnedRows[i]);
             }
             _spawnedRows.Clear();
+            _rowButtons.Clear();
 
             if (itemsContainer == null || itemRowTemplate == null || catalogue == null)
             {
+                _maxScrollOffset = 0f;
+                UpdateScrollbarVisual();
                 ShowEmptyMessage("Shop catalogue not configured.");
                 return;
             }
@@ -256,6 +319,141 @@ namespace ChristmasTree.Economy
             {
                 emptyMessageText.gameObject.SetActive(false);
             }
+
+            RefreshScrollLayout();
+        }
+
+        private void EnsureScrollViewport()
+        {
+            if (itemsContainer == null || _viewportRt != null)
+                return;
+
+            _itemsContainerRt = itemsContainer as RectTransform;
+            if (_itemsContainerRt == null)
+                return;
+
+            RectTransform canvasRt = transform as RectTransform;
+            float canvasHeight = canvasRt != null ? canvasRt.rect.height : 1000f;
+            _itemsBaseY = _itemsContainerRt.anchoredPosition.y;
+            float topInset = Mathf.Max(0f, -_itemsBaseY);
+            _viewportHeight = Mathf.Max(200f, canvasHeight - topInset - 18f);
+
+            var vpGo = new GameObject("ItemsViewport", typeof(RectTransform), typeof(RectMask2D));
+            vpGo.transform.SetParent(transform, false);
+            _viewportRt = vpGo.GetComponent<RectTransform>();
+            _viewportRt.anchorMin = new Vector2(0f, 1f);
+            _viewportRt.anchorMax = new Vector2(1f, 1f);
+            _viewportRt.pivot = new Vector2(0.5f, 1f);
+            _viewportRt.anchoredPosition = new Vector2(0f, _itemsBaseY);
+            _viewportRt.sizeDelta = new Vector2(0f, _viewportHeight);
+
+            _itemsContainerRt.SetParent(_viewportRt, false);
+            _itemsContainerRt.anchorMin = new Vector2(0f, 1f);
+            _itemsContainerRt.anchorMax = new Vector2(1f, 1f);
+            _itemsContainerRt.pivot = new Vector2(0.5f, 1f);
+            _itemsContainerRt.anchoredPosition = Vector2.zero;
+
+            var trackGo = new GameObject("ScrollbarTrack", typeof(RectTransform), typeof(Image));
+            trackGo.transform.SetParent(_viewportRt, false);
+            var trackRt = trackGo.GetComponent<RectTransform>();
+            trackRt.anchorMin = new Vector2(1f, 0f);
+            trackRt.anchorMax = new Vector2(1f, 1f);
+            trackRt.pivot = new Vector2(1f, 0.5f);
+            trackRt.anchoredPosition = new Vector2(-10f, 0f);
+            trackRt.sizeDelta = new Vector2(10f, -12f);
+            trackGo.GetComponent<Image>().color = new Color(1f, 1f, 1f, 0.14f);
+            _scrollbarTrack = trackGo;
+
+            var thumbGo = new GameObject("ScrollbarThumb", typeof(RectTransform), typeof(Image));
+            thumbGo.transform.SetParent(trackGo.transform, false);
+            var thumbRt = thumbGo.GetComponent<RectTransform>();
+            thumbRt.anchorMin = new Vector2(0f, 1f);
+            thumbRt.anchorMax = new Vector2(1f, 1f);
+            thumbRt.pivot = new Vector2(0.5f, 1f);
+            thumbRt.anchoredPosition = Vector2.zero;
+            thumbRt.sizeDelta = new Vector2(0f, 80f);
+            _scrollbarThumb = thumbGo.GetComponent<Image>();
+            _scrollbarThumb.color = new Color(1f, 1f, 1f, 0.72f);
+        }
+
+        private void RefreshScrollLayout()
+        {
+            if (_itemsContainerRt == null || _viewportRt == null)
+                return;
+
+            Canvas.ForceUpdateCanvases();
+            LayoutRebuilder.ForceRebuildLayoutImmediate(_itemsContainerRt);
+
+            _viewportHeight = _viewportRt.rect.height;
+            _contentHeight = _itemsContainerRt.rect.height;
+            _maxScrollOffset = Mathf.Max(0f, _contentHeight - _viewportHeight);
+            _targetScrollOffset = Mathf.Clamp(_targetScrollOffset, 0f, _maxScrollOffset);
+            _currentScrollOffset = Mathf.Clamp(_currentScrollOffset, 0f, _maxScrollOffset);
+            _itemsContainerRt.anchoredPosition = new Vector2(0f, _currentScrollOffset);
+
+            UpdateScrollbarVisual();
+            UpdateRowColliderClipping();
+        }
+
+        private void UpdateScrollbarVisual()
+        {
+            if (_scrollbarTrack == null || _scrollbarThumb == null)
+                return;
+
+            bool needsScroll = _maxScrollOffset > 0.5f && _contentHeight > 1f;
+            _scrollbarTrack.SetActive(needsScroll);
+            if (!needsScroll)
+                return;
+
+            float trackHeight = ((RectTransform)_scrollbarTrack.transform).rect.height;
+            if (trackHeight <= 1f)
+                return;
+
+            float ratio = Mathf.Clamp01(_viewportHeight / _contentHeight);
+            float thumbHeight = Mathf.Max(36f, trackHeight * ratio);
+            float scrollFraction = _maxScrollOffset > 0.01f ? Mathf.Clamp01(_currentScrollOffset / _maxScrollOffset) : 0f;
+            float travel = Mathf.Max(0f, trackHeight - thumbHeight);
+
+            RectTransform thumbRt = _scrollbarThumb.rectTransform;
+            thumbRt.sizeDelta = new Vector2(0f, thumbHeight);
+            thumbRt.anchoredPosition = new Vector2(0f, -scrollFraction * travel);
+        }
+
+        private void UpdateRowColliderClipping()
+        {
+            if (_viewportRt == null)
+                return;
+
+            float viewTop = 10f;
+            float viewBottom = -_viewportHeight - 10f;
+
+            for (int i = 0; i < _rowButtons.Count; i++)
+            {
+                RowButtonEntry entry = _rowButtons[i];
+                if (entry.RowRt == null || entry.Button == null)
+                    continue;
+
+                float rowCenterInViewport = entry.RowRt.anchoredPosition.y + _currentScrollOffset - entry.RowRt.rect.height * (1f - entry.RowRt.pivot.y);
+                bool visible = rowCenterInViewport <= viewTop && rowCenterInViewport >= viewBottom;
+                entry.Button.SetInteractable(visible && entry.BaseInteractable);
+            }
+        }
+
+        private bool IsLocalPlayerAimingAtShopScreen()
+        {
+            Camera cam = Camera.main;
+            if (cam == null)
+                return false;
+
+            Ray ray = new Ray(cam.transform.position, cam.transform.forward);
+            if (!Physics.Raycast(ray, out RaycastHit hit, scrollAimMaxDistance, ~(1 << 2), QueryTriggerInteraction.Collide))
+                return false;
+
+            Transform hitTf = hit.collider.transform;
+            if (hitTf == transform || hitTf.IsChildOf(transform))
+                return true;
+
+            return transform.parent != null && (hitTf == transform.parent || hitTf.IsChildOf(transform.parent));
         }
 
         private void CreateItemRow(ShopItemDefinition item, bool hasCustomer, int customerBal)
@@ -328,7 +526,7 @@ namespace ChristmasTree.Economy
                 priceTmp.text = priceText;
         }
 
-        private static void ConfigureRowButton(GameObject row, string buttonLabel, string prompt, bool interactable, System.Action onClick)
+        private void ConfigureRowButton(GameObject row, string buttonLabel, string prompt, bool interactable, System.Action onClick)
         {
             Transform buyTf = row.transform.Find("Buy");
             if (buyTf == null)
@@ -347,6 +545,13 @@ namespace ChristmasTree.Economy
 
             btnInteract.Configure(prompt, onClick);
             btnInteract.SetInteractable(interactable);
+
+            _rowButtons.Add(new RowButtonEntry
+            {
+                RowRt = row.transform as RectTransform,
+                Button = btnInteract,
+                BaseInteractable = interactable
+            });
         }
 
         private void ShowEmptyMessage(string msg)

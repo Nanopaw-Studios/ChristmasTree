@@ -21,7 +21,7 @@ namespace ChristmasTree
         [SerializeField] private float hatchDropOffsetY = -0.14f;
         [SerializeField] private float hatchSlideDistance = 5.65f;
         [SerializeField] private float anticipationDuration = 1.9f;
-        [SerializeField] private float riseDuration = 5.4f;
+        [SerializeField] private float riseDuration = 8.4f;
         [SerializeField] private float lockHoldDuration = 1.5f;
         [SerializeField] private float returnDuration = 1.0f;
         [SerializeField] private float letterboxHeightNormalized = 0.135f;
@@ -319,9 +319,9 @@ namespace ChristmasTree
                     Vector3 baseTargetPos = Vector3.Lerp(pitCamArrivePos, pitCamEndPos, driftU);
                     Vector3 pos = Vector3.Lerp(playerStartPos, baseTargetPos, enterU);
                     Quaternion targetRot = Quaternion.LookRotation(pitLookTarget - pos, Vector3.up);
-                    float hatchShake = hatchU * 0.14f;
+                    float hatchShake = hatchU * 0.10f;
                     Vector3 shake = ComputeShake(hatchShake, 36f);
-                    Quaternion shakeRot = ComputeShakeRotation(hatchShake * 3.5f, 36f);
+                    Quaternion shakeRot = ComputeShakeRotation(hatchShake * 2.8f, 36f);
                     _cinematicCamera.transform.position = pos + shake;
                     _cinematicCamera.transform.rotation = Quaternion.Slerp(playerStartRot, targetRot, enterU) * shakeRot;
                     _cinematicCamera.fieldOfView = Mathf.Lerp(baseFov, 58f, enterU);
@@ -368,9 +368,9 @@ namespace ChristmasTree
                     float finalLookY = Mathf.Lerp(-0.5f, 19.0f, lookT);
                     Vector3 lookAt = origin + new Vector3(0f, finalLookY, 0f);
 
-                    float rumble = Mathf.Sin(rawU * Mathf.PI) * 0.24f + 0.07f;
+                    float rumble = Mathf.Sin(rawU * Mathf.PI) * 0.17f + 0.05f;
                     _cinematicCamera.transform.position = camPos + ComputeShake(rumble, 42f);
-                    _cinematicCamera.transform.rotation = Quaternion.LookRotation(lookAt - camPos, Vector3.up) * ComputeShakeRotation(rumble * 3.2f, 42f);
+                    _cinematicCamera.transform.rotation = Quaternion.LookRotation(lookAt - camPos, Vector3.up) * ComputeShakeRotation(rumble * 2.5f, 42f);
                     _cinematicCamera.fieldOfView = Mathf.Lerp(58f, 72f, moveU);
                 }
 
@@ -408,10 +408,10 @@ namespace ChristmasTree
 
                 if (useCinematicCam && _cinematicCamera != null)
                 {
-                    float impactShake = Mathf.Exp(-holdElapsed * 5.8f) * 0.65f;
+                    float impactShake = Mathf.Exp(-holdElapsed * 5.8f) * 0.48f;
                     Vector3 pos = Vector3.Lerp(heroCamPos, heroDriftEnd, Mathf.SmoothStep(0f, 1f, u));
                     _cinematicCamera.transform.position = pos + ComputeShake(impactShake, 52f);
-                    _cinematicCamera.transform.rotation = Quaternion.LookRotation(heroLookTarget - pos, Vector3.up) * ComputeShakeRotation(impactShake * 3.8f, 52f);
+                    _cinematicCamera.transform.rotation = Quaternion.LookRotation(heroLookTarget - pos, Vector3.up) * ComputeShakeRotation(impactShake * 3.0f, 52f);
                 }
 
                 yield return null;

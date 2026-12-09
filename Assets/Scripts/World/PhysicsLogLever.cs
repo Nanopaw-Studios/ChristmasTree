@@ -30,7 +30,7 @@ namespace ChristmasTree
         }
 
         public string PromptText => IsCompleted
-            ? "Log is Standing Upright"
+            ? "Tree Platform Raised"
             : $"Hold [LMB / E] & Pull Lever ({Mathf.RoundToInt(Progress * 100f)}%)";
 
         public void Configure(

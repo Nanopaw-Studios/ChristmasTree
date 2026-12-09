@@ -172,18 +172,16 @@ namespace ChristmasTree.Shifts
             if (existing >= 0)
                 return existing;
 
-            int chosenIdx = -1;
+            List<int> available = new List<int>(rooms.Count);
             for (int i = 0; i < rooms.Count; i++)
             {
                 if (rooms[i].assignedClientId < 0)
-                {
-                    chosenIdx = i;
-                    break;
-                }
+                    available.Add(i);
             }
 
-            if (chosenIdx < 0)
-                chosenIdx = Mathf.Abs(clientId) % rooms.Count;
+            int chosenIdx = available.Count > 0
+                ? available[UnityEngine.Random.Range(0, available.Count)]
+                : UnityEngine.Random.Range(0, rooms.Count);
 
             RoomSlot slot = rooms[chosenIdx];
             slot.assignedClientId = clientId;

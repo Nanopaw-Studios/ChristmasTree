@@ -1,5 +1,6 @@
 using System.Collections;
 using ChristmasTree.Networking;
+using ChristmasTree.Shifts;
 using FishNet.Connection;
 using FishNet.Object;
 using FishNet.Object.Synchronizing;
@@ -16,6 +17,8 @@ namespace ChristmasTree
         [SerializeField] private Renderer indicatorRenderer;
         [SerializeField] private float scanDuration = 1.1f;
         [SerializeField] private bool singleUse;
+        [SerializeField] private bool requireRoomOwnership;
+        [SerializeField] private BedInteractable ownerBed;
         [SerializeField] private UnityEvent onScanSuccess;
 
         [Header("Indicator Colors (materials[0])")]
@@ -23,6 +26,8 @@ namespace ChristmasTree
         [ColorUsage(true, true)] [SerializeField] private Color idleForegroundColor = new Color(0.45f, 1.1f, 2.0f, 1f);
         [ColorUsage(true, true)] [SerializeField] private Color acceptedColor = new Color(0.18f, 2.2f, 0.35f, 1f);
         [ColorUsage(true, true)] [SerializeField] private Color acceptedForegroundColor = new Color(0.55f, 3.2f, 0.65f, 1f);
+        [ColorUsage(true, true)] [SerializeField] private Color deniedColor = new Color(2.0f, 0.18f, 0.15f, 1f);
+        [ColorUsage(true, true)] [SerializeField] private Color deniedForegroundColor = new Color(2.8f, 0.35f, 0.30f, 1f);
 
         private static readonly SyncTypeSettings ScanSyncSettings = new SyncTypeSettings(
             WritePermission.ServerOnly,
@@ -35,6 +40,7 @@ namespace ChristmasTree
 
         private int _scanningClientId = -1;
         private MaterialPropertyBlock _mpb;
+        private Coroutine _deniedFlashRoutine;
         private static readonly int ColorId = Shader.PropertyToID("_Color");
         private static readonly int ForegroundColorId = Shader.PropertyToID("_Foreground_Color");
 
@@ -48,7 +54,16 @@ namespace ChristmasTree
             get
             {
                 if (IsScanning.Value)
-                    return "Click [LMB / E] Stop Scanning";
+                    return "Click [LMB / E] Remove Tag";
+                if (requireRoomOwnership && ownerBed != null)
+                {
+                    if (!IsClientAuthorized(GetLocalClientId()))
+                        return ownerBed.AssignedOwnerClientId < 0 ? "Locked — Unassigned Room" : "Locked — Assigned to Another Elf";
+
+                    return targetDoor != null && targetDoor.IsOpen.Value
+                        ? "Click [LMB / E] Scan Tag to Close Door"
+                        : "Click [LMB / E] Scan Tag to Open Door";
+                }
                 if (IsActivated.Value && singleUse)
                     return "Access Granted";
                 return "Click [LMB / E] Start Scanning";
@@ -60,6 +75,12 @@ namespace ChristmasTree
             scanPoint = point;
             targetDoor = door;
             indicatorRenderer = indicator;
+        }
+
+        public void ConfigureRoomOwnership(BedInteractable bed, bool requireOwnership = true)
+        {
+            ownerBed = bed;
+            requireRoomOwnership = requireOwnership;
         }
 
         private void Awake()
@@ -102,7 +123,27 @@ namespace ChristmasTree
         public override void OnStartClient()
         {
             base.OnStartClient();
-            UpdateIndicatorVisual(IsActivated.Value);
+            bool visualActive = targetDoor != null ? targetDoor.IsOpen.Value : IsActivated.Value;
+            UpdateIndicatorVisual(visualActive);
+        }
+
+        private bool IsClientAuthorized(int clientId)
+        {
+            if (!requireRoomOwnership || ownerBed == null)
+                return true;
+            return ownerBed.AssignedOwnerClientId >= 0 && ownerBed.AssignedOwnerClientId == clientId;
+        }
+
+        private static int GetLocalClientId()
+        {
+            var players = FindObjectsByType<NetworkElfPlayer>();
+            for (int i = 0; i < players.Length; i++)
+            {
+                NetworkElfPlayer p = players[i];
+                if (p != null && (!p.IsSpawned || p.IsOwner))
+                    return p.IsSpawned ? p.OwnerId : 0;
+            }
+            return 0;
         }
 
         public void OnInteract()
@@ -115,11 +156,17 @@ namespace ChristmasTree
                 var localBadge = FindAnyObjectByType<PlayerBadgeController>();
                 if (!IsScanning.Value)
                 {
+                    if (!IsClientAuthorized(GetLocalClientId()))
+                    {
+                        ShowAccessDeniedFeedback();
+                        return;
+                    }
+
                     IsScanning.Value = true;
                     if (localBadge != null)
                         localBadge.StartScanning(this);
 
-                    bool nextState = singleUse ? true : !IsActivated.Value;
+                    bool nextState = singleUse ? true : (targetDoor != null ? !targetDoor.IsOpen.Value : !IsActivated.Value);
                     IsActivated.Value = nextState;
                     if (targetDoor != null)
                         targetDoor.ServerSetOpen(nextState);
@@ -146,11 +193,18 @@ namespace ChristmasTree
                 if (!CanInteract)
                     return;
 
+                if (!IsClientAuthorized(clientId))
+                {
+                    if (sender != null)
+                        AccessDeniedTargetRpc(sender);
+                    return;
+                }
+
                 IsScanning.Value = true;
                 _scanningClientId = clientId;
                 StartScanObserversRpc(clientId);
 
-                bool nextState = singleUse ? true : !IsActivated.Value;
+                bool nextState = singleUse ? true : (targetDoor != null ? !targetDoor.IsOpen.Value : !IsActivated.Value);
                 IsActivated.Value = nextState;
                 if (targetDoor != null)
                     targetDoor.ServerSetOpen(nextState);
@@ -162,6 +216,38 @@ namespace ChristmasTree
                 _scanningClientId = -1;
                 StopScanObserversRpc(prevClient);
             }
+        }
+
+        [TargetRpc]
+        private void AccessDeniedTargetRpc(NetworkConnection target)
+        {
+            ShowAccessDeniedFeedback();
+        }
+
+        private void ShowAccessDeniedFeedback()
+        {
+            if (ChristmasAudio.Instance != null)
+                ChristmasAudio.Instance.PlaySwitchLocked();
+
+            var hud = FindAnyObjectByType<PrototypeHUD>();
+            if (hud != null)
+                hud.ShowToast("Access Denied — Not your room!", 2.2f);
+
+            if (gameObject.activeInHierarchy)
+            {
+                if (_deniedFlashRoutine != null)
+                    StopCoroutine(_deniedFlashRoutine);
+                _deniedFlashRoutine = StartCoroutine(FlashDeniedIndicator());
+            }
+        }
+
+        private IEnumerator FlashDeniedIndicator()
+        {
+            ApplyIndicatorColors(deniedColor, deniedForegroundColor);
+            yield return new WaitForSeconds(0.65f);
+            bool visualActive = targetDoor != null ? targetDoor.IsOpen.Value : IsActivated.Value;
+            UpdateIndicatorVisual(visualActive);
+            _deniedFlashRoutine = null;
         }
 
         [ObserversRpc]
@@ -185,7 +271,8 @@ namespace ChristmasTree
             if (asServer && IsClientInitialized)
                 return;
 
-            UpdateIndicatorVisual(next);
+            bool visualActive = targetDoor != null ? targetDoor.IsOpen.Value : next;
+            UpdateIndicatorVisual(visualActive);
             if (next)
             {
                 if (ChristmasAudio.Instance != null)
@@ -196,11 +283,15 @@ namespace ChristmasTree
 
         private void UpdateIndicatorVisual(bool active)
         {
-            if (indicatorRenderer == null)
-                return;
-
             Color mainCol = active ? acceptedColor : idleColor;
             Color fgCol = active ? acceptedForegroundColor : idleForegroundColor;
+            ApplyIndicatorColors(mainCol, fgCol);
+        }
+
+        private void ApplyIndicatorColors(Color mainCol, Color fgCol)
+        {
+            if (indicatorRenderer == null)
+                return;
 
             Material[] mats = indicatorRenderer.materials;
             if (mats != null && mats.Length > 0 && mats[0] != null)

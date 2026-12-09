@@ -180,6 +180,7 @@ namespace ChristmasTree.Editor
             mesh.SetTriangles(tris, 0);
             mesh.RecalculateBounds();
             mesh.RecalculateTangents();
+            Unwrapping.GenerateSecondaryUVSet(mesh);
             return SaveMeshAsset(mesh, RedMeshPath);
         }
 
@@ -265,6 +266,7 @@ namespace ChristmasTree.Editor
             mesh.SetTriangles(tris, 0);
             mesh.RecalculateBounds();
             mesh.RecalculateTangents();
+            Unwrapping.GenerateSecondaryUVSet(mesh);
             return SaveMeshAsset(mesh, GoldMeshPath);
         }
 

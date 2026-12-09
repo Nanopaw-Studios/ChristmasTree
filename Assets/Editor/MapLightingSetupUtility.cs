@@ -228,7 +228,7 @@ namespace ChristmasTree.Editor
             light.intensity = intensity;
             light.range = range;
             light.shadows = LightShadows.None;
-            light.lightmapBakeType = LightmapBakeType.Realtime;
+            light.lightmapBakeType = LightmapBakeType.Mixed;
         }
 
         private static Material EnsureMaterial(string path, Color baseColor, float metallic, float smoothness, Color emission)

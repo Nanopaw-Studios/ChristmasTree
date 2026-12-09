@@ -1,4 +1,5 @@
 using System.Collections;
+using ChristmasTree.Economy;
 using ChristmasTree.Networking;
 using ChristmasTree.Shifts;
 using FishNet.Connection;
@@ -46,6 +47,8 @@ namespace ChristmasTree
 
         public Vector3 ScanTargetWorldPosition => scanPoint != null ? scanPoint.position : transform.position + transform.forward * 0.15f;
         public Quaternion ScanTargetWorldRotation => scanPoint != null ? scanPoint.rotation : transform.rotation;
+        public int ActiveScanningClientId => IsScanning.Value ? _scanningClientId : -1;
+        public ScanDoor TargetDoor => targetDoor;
 
         public bool CanInteract => IsScanning.Value || !singleUse || !IsActivated.Value;
 
@@ -55,19 +58,61 @@ namespace ChristmasTree
             {
                 if (IsScanning.Value)
                     return "Click [LMB / E] Remove Tag";
+                if (IsLocalBadgeBusy(this, IsScanning.Value))
+                    return "Remove tag from other scanner first";
                 if (requireRoomOwnership && ownerBed != null)
                 {
                     if (!IsClientAuthorized(GetLocalClientId()))
                         return ownerBed.AssignedOwnerClientId < 0 ? "Locked — Unassigned Room" : "Locked — Assigned to Another Elf";
 
-                    return targetDoor != null && targetDoor.IsOpen.Value
-                        ? "Click [LMB / E] Scan Tag to Close Door"
-                        : "Click [LMB / E] Scan Tag to Open Door";
+                    return "Click [LMB / E] Place Tag to Open Door";
                 }
                 if (IsActivated.Value && singleUse)
                     return "Access Granted";
                 return "Click [LMB / E] Start Scanning";
             }
+        }
+
+        public static bool IsClientScanningElsewhere(int clientId, Object ignoreScanner)
+        {
+            if (clientId < 0)
+                return false;
+
+            var doorScanners = FindObjectsByType<ScannerInteractable>();
+            for (int i = 0; i < doorScanners.Length; i++)
+            {
+                ScannerInteractable s = doorScanners[i];
+                if (s != null && s != ignoreScanner && s.IsScanning.Value && s.ActiveScanningClientId == clientId)
+                    return true;
+            }
+
+            var shopScanners = FindObjectsByType<ShopScanner>();
+            for (int i = 0; i < shopScanners.Length; i++)
+            {
+                ShopScanner s = shopScanners[i];
+                if (s != null && s != ignoreScanner && s.IsScanning.Value && s.CustomerClientId == clientId)
+                    return true;
+            }
+
+            return false;
+        }
+
+        public static bool IsLocalBadgeBusy(Object currentScanner, bool currentScannerIsScanning)
+        {
+            if (currentScannerIsScanning)
+                return false;
+
+            var players = FindObjectsByType<NetworkElfPlayer>();
+            for (int i = 0; i < players.Length; i++)
+            {
+                NetworkElfPlayer p = players[i];
+                if (p != null && (!p.IsSpawned || p.IsOwner))
+                {
+                    PlayerBadgeController badge = p.GetComponent<PlayerBadgeController>();
+                    return badge != null && badge.IsScanning;
+                }
+            }
+            return false;
         }
 
         public void Configure(Transform point, ScanDoor door, Renderer indicator = null)
@@ -107,7 +152,10 @@ namespace ChristmasTree
             if (ServerManager != null)
                 ServerManager.OnRemoteConnectionState -= HandleRemoteConnectionState;
             IsScanning.Value = false;
+            if (!singleUse)
+                IsActivated.Value = false;
             _scanningClientId = -1;
+            CloseDoorIfNoActiveScanners();
         }
 
         private void HandleRemoteConnectionState(NetworkConnection conn, RemoteConnectionStateArgs args)
@@ -115,7 +163,10 @@ namespace ChristmasTree
             if (args.ConnectionState == RemoteConnectionState.Stopped && IsScanning.Value && conn != null && conn.ClientId == _scanningClientId)
             {
                 IsScanning.Value = false;
+                if (!singleUse)
+                    IsActivated.Value = false;
                 _scanningClientId = -1;
+                CloseDoorIfNoActiveScanners();
                 StopScanObserversRpc(conn.ClientId);
             }
         }
@@ -146,6 +197,22 @@ namespace ChristmasTree
             return 0;
         }
 
+        private void CloseDoorIfNoActiveScanners()
+        {
+            if (targetDoor == null || singleUse)
+                return;
+
+            var all = FindObjectsByType<ScannerInteractable>();
+            for (int i = 0; i < all.Length; i++)
+            {
+                ScannerInteractable s = all[i];
+                if (s != null && s != this && s.TargetDoor == targetDoor && s.IsScanning.Value)
+                    return;
+            }
+
+            targetDoor.ServerSetOpen(false);
+        }
+
         public void OnInteract()
         {
             if (!CanInteract)
@@ -156,6 +223,11 @@ namespace ChristmasTree
                 var localBadge = FindAnyObjectByType<PlayerBadgeController>();
                 if (!IsScanning.Value)
                 {
+                    if (localBadge != null && localBadge.IsScanning)
+                    {
+                        ShowTagInUseFeedback();
+                        return;
+                    }
                     if (!IsClientAuthorized(GetLocalClientId()))
                     {
                         ShowAccessDeniedFeedback();
@@ -163,20 +235,22 @@ namespace ChristmasTree
                     }
 
                     IsScanning.Value = true;
+                    IsActivated.Value = true;
                     if (localBadge != null)
                         localBadge.StartScanning(this);
-
-                    bool nextState = singleUse ? true : (targetDoor != null ? !targetDoor.IsOpen.Value : !IsActivated.Value);
-                    IsActivated.Value = nextState;
                     if (targetDoor != null)
-                        targetDoor.ServerSetOpen(nextState);
-                    HandleActivatedChanged(false, nextState, true);
+                        targetDoor.ServerSetOpen(true);
+                    HandleActivatedChanged(false, true, true);
                 }
                 else
                 {
                     IsScanning.Value = false;
+                    if (!singleUse)
+                        IsActivated.Value = false;
                     if (localBadge != null)
                         localBadge.StopScanning();
+                    CloseDoorIfNoActiveScanners();
+                    UpdateIndicatorVisual(targetDoor != null ? targetDoor.IsOpen.Value : IsActivated.Value);
                 }
                 return;
             }
@@ -193,6 +267,13 @@ namespace ChristmasTree
                 if (!CanInteract)
                     return;
 
+                if (IsClientScanningElsewhere(clientId, this))
+                {
+                    if (sender != null)
+                        TagInUseTargetRpc(sender);
+                    return;
+                }
+
                 if (!IsClientAuthorized(clientId))
                 {
                     if (sender != null)
@@ -204,16 +285,18 @@ namespace ChristmasTree
                 _scanningClientId = clientId;
                 StartScanObserversRpc(clientId);
 
-                bool nextState = singleUse ? true : (targetDoor != null ? !targetDoor.IsOpen.Value : !IsActivated.Value);
-                IsActivated.Value = nextState;
+                IsActivated.Value = true;
                 if (targetDoor != null)
-                    targetDoor.ServerSetOpen(nextState);
+                    targetDoor.ServerSetOpen(true);
             }
             else if (clientId == _scanningClientId || _scanningClientId == -1)
             {
                 int prevClient = _scanningClientId;
                 IsScanning.Value = false;
                 _scanningClientId = -1;
+                if (!singleUse)
+                    IsActivated.Value = false;
+                CloseDoorIfNoActiveScanners();
                 StopScanObserversRpc(prevClient);
             }
         }
@@ -224,6 +307,12 @@ namespace ChristmasTree
             ShowAccessDeniedFeedback();
         }
 
+        [TargetRpc]
+        private void TagInUseTargetRpc(NetworkConnection target)
+        {
+            ShowTagInUseFeedback();
+        }
+
         private void ShowAccessDeniedFeedback()
         {
             if (ChristmasAudio.Instance != null)
@@ -232,6 +321,23 @@ namespace ChristmasTree
             var hud = FindAnyObjectByType<PrototypeHUD>();
             if (hud != null)
                 hud.ShowToast("Access Denied — Not your room!", 2.2f);
+
+            if (gameObject.activeInHierarchy)
+            {
+                if (_deniedFlashRoutine != null)
+                    StopCoroutine(_deniedFlashRoutine);
+                _deniedFlashRoutine = StartCoroutine(FlashDeniedIndicator());
+            }
+        }
+
+        private void ShowTagInUseFeedback()
+        {
+            if (ChristmasAudio.Instance != null)
+                ChristmasAudio.Instance.PlaySwitchLocked();
+
+            var hud = FindAnyObjectByType<PrototypeHUD>();
+            if (hud != null)
+                hud.ShowToast("Remove your tag from the other scanner first!", 2.2f);
 
             if (gameObject.activeInHierarchy)
             {

@@ -171,9 +171,9 @@ Material:
     - _AddPrecomputedVelocity: 0
     - _AlphaClip: 0
     - _AlphaToMask: 0
-    - _BaseMetallic: 0.87
+    - _BaseMetallic: 1
     - _BaseScale: 0.15
-    - _BaseSmoothness: 0.732
+    - _BaseSmoothness: 0.662
     - _Blend: 0
     - _BlendModePreserveSpecular: 1
     - _BottomBumpScale: 1

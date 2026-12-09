@@ -43,6 +43,14 @@ public class LaymsDiscordRPC : MonoBehaviour
     public bool Connected { get; private set; }
     public static LaymsDiscordRPC current { get; private set; }
 
+    public string LocalDiscordUserId { get; private set; }
+    public string LocalDiscordUsername { get; private set; }
+    public string LocalDiscordGlobalName { get; private set; }
+    public string LocalDiscordDisplayName => !string.IsNullOrEmpty(LocalDiscordGlobalName)
+        ? LocalDiscordGlobalName
+        : (!string.IsNullOrEmpty(LocalDiscordUsername) ? LocalDiscordUsername : "");
+    public bool HasLocalDiscordName => !string.IsNullOrEmpty(LocalDiscordDisplayName);
+
     public long LastSentTimestamp { get; private set; }
     public string LastSentDetails { get; private set; }
     public string LastSentState { get; private set; }
@@ -212,12 +220,13 @@ public class LaymsDiscordRPC : MonoBehaviour
                 candidate.Connect(200);
 
                 WriteFrameSync(candidate, 0, $"{{\"v\":1,\"client_id\":\"{EscapeJson(applicationId)}\"}}");
-                if (!ReadFrameSync(candidate, out _, out _))
+                if (!ReadFrameSync(candidate, out _, out string readyJson))
                 {
                     candidate.Dispose();
                     continue;
                 }
 
+                ParseReadyUser(readyJson);
                 _pipe = candidate;
                 connectedIndex = i;
                 return true;
@@ -288,6 +297,25 @@ public class LaymsDiscordRPC : MonoBehaviour
                 break;
             }
         }
+    }
+
+    private void ParseReadyUser(string readyJson)
+    {
+        if (string.IsNullOrEmpty(readyJson))
+            return;
+
+        try
+        {
+            IpcEnvelope env = JsonUtility.FromJson<IpcEnvelope>(readyJson);
+            IpcUser u = env?.data?.user;
+            if (u != null)
+            {
+                LocalDiscordUserId = u.id;
+                LocalDiscordUsername = u.username;
+                LocalDiscordGlobalName = u.global_name;
+            }
+        }
+        catch { }
     }
 
     private void HandleIncomingJson(string json)

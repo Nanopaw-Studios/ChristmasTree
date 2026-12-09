@@ -49,6 +49,7 @@ namespace ChristmasTree
         private const string PrefSens = "Menu_MouseSens";
         private const string PrefQuality = "Menu_Quality";
         private Text _qualityButtonText;
+        private Text _nameSourceButtonText;
 
         public bool IsIntroActive => _introActive;
         public bool IsPaused => _paused;
@@ -209,24 +210,36 @@ namespace ChristmasTree
                 return;
 
             if (pausePanel.TryGetComponent<RectTransform>(out var panelRt))
-                panelRt.sizeDelta = new Vector2(panelRt.sizeDelta.x, 450f);
+                panelRt.sizeDelta = new Vector2(panelRt.sizeDelta.x, 510f);
 
-            if (sensitivitySlider != null && sensitivitySlider.TryGetComponent<RectTransform>(out var sensRt))
-                sensRt.anchoredPosition = new Vector2(sensRt.anchoredPosition.x, 95f);
-            if (volumeSlider != null && volumeSlider.TryGetComponent<RectTransform>(out var volRt))
-                volRt.anchoredPosition = new Vector2(volRt.anchoredPosition.x, 40f);
+            Transform sensContainer = sensitivitySlider != null && sensitivitySlider.transform.parent != null && sensitivitySlider.transform.parent != pausePanel.transform
+                ? sensitivitySlider.transform.parent
+                : (sensitivitySlider != null ? sensitivitySlider.transform : null);
+            Transform volContainer = volumeSlider != null && volumeSlider.transform.parent != null && volumeSlider.transform.parent != pausePanel.transform
+                ? volumeSlider.transform.parent
+                : (volumeSlider != null ? volumeSlider.transform : null);
+
+            if (sensContainer != null && sensContainer.TryGetComponent<RectTransform>(out var sensRt))
+                sensRt.anchoredPosition = new Vector2(sensRt.anchoredPosition.x, 132f);
+            if (volContainer != null && volContainer.TryGetComponent<RectTransform>(out var volRt))
+                volRt.anchoredPosition = new Vector2(volRt.anchoredPosition.x, 74f);
 
             var qualityGo = Instantiate(resumeButton.gameObject, pausePanel.transform);
             qualityGo.name = "QualityButton";
             if (qualityGo.TryGetComponent<RectTransform>(out var qRt))
-                qRt.anchoredPosition = new Vector2(0f, -25f);
+                qRt.anchoredPosition = new Vector2(0f, 12f);
+
+            var nameSrcGo = Instantiate(resumeButton.gameObject, pausePanel.transform);
+            nameSrcGo.name = "NameSourceButton";
+            if (nameSrcGo.TryGetComponent<RectTransform>(out var nRt))
+                nRt.anchoredPosition = new Vector2(0f, -42f);
 
             if (resumeButton.TryGetComponent<RectTransform>(out var resRt))
-                resRt.anchoredPosition = new Vector2(resRt.anchoredPosition.x, -78f);
+                resRt.anchoredPosition = new Vector2(resRt.anchoredPosition.x, -96f);
             if (resetButton != null && resetButton.TryGetComponent<RectTransform>(out var rstRt))
-                rstRt.anchoredPosition = new Vector2(rstRt.anchoredPosition.x, -131f);
+                rstRt.anchoredPosition = new Vector2(rstRt.anchoredPosition.x, -150f);
             if (quitButton != null && quitButton.TryGetComponent<RectTransform>(out var quitRt))
-                quitRt.anchoredPosition = new Vector2(quitRt.anchoredPosition.x, -184f);
+                quitRt.anchoredPosition = new Vector2(quitRt.anchoredPosition.x, -204f);
 
             var qBtn = qualityGo.GetComponent<Button>();
             if (qBtn != null)
@@ -235,8 +248,32 @@ namespace ChristmasTree
                 qBtn.onClick.AddListener(CycleQualityTier);
             }
 
+            var nBtn = nameSrcGo.GetComponent<Button>();
+            if (nBtn != null)
+            {
+                nBtn.onClick.RemoveAllListeners();
+                nBtn.onClick.AddListener(ToggleNameSource);
+            }
+
             _qualityButtonText = qualityGo.GetComponentInChildren<Text>(true);
+            _nameSourceButtonText = nameSrcGo.GetComponentInChildren<Text>(true);
             RefreshQualityButtonLabel();
+            RefreshNameSourceButtonLabel();
+        }
+
+        private void ToggleNameSource()
+        {
+            ChristmasTree.Networking.NetworkElfPlayer.UseDiscordDisplayName =
+                !ChristmasTree.Networking.NetworkElfPlayer.UseDiscordDisplayName;
+            RefreshNameSourceButtonLabel();
+        }
+
+        private void RefreshNameSourceButtonLabel()
+        {
+            if (_nameSourceButtonText == null)
+                return;
+            bool useDiscord = ChristmasTree.Networking.NetworkElfPlayer.UseDiscordDisplayName;
+            _nameSourceButtonText.text = useDiscord ? "Name: Discord" : "Name: Steam";
         }
 
         private void CycleQualityTier()
@@ -479,6 +516,8 @@ namespace ChristmasTree
         private void SetPaused(bool paused)
         {
             _paused = paused;
+            if (paused)
+                RefreshNameSourceButtonLabel();
             if (pausePanel != null)
                 pausePanel.SetActive(paused);
             bool isNetworked = InstanceFinder.NetworkManager != null

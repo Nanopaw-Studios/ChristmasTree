@@ -12,6 +12,8 @@ namespace ChristmasTree
         public readonly int AttachedBaubles;
         public readonly int AttachedFairyLights;
         public readonly bool IsStarPlaced;
+        public readonly int PlacedPresents;
+        public readonly int TargetPresents;
         public readonly float Completion01;
         public readonly float Accuracy01;
 
@@ -26,7 +28,9 @@ namespace ChristmasTree
             int attachedBaubles,
             int attachedFairyLights,
             bool isStarPlaced,
-            float accuracy01 = 1f)
+            float accuracy01 = 1f,
+            int placedPresents = 0,
+            int targetPresents = 0)
         {
             IsTrunkUpright = isTrunkUpright;
             TotalBranchSockets = Mathf.Max(0, totalBranchSockets);
@@ -34,7 +38,9 @@ namespace ChristmasTree
             AttachedBaubles = Mathf.Max(0, attachedBaubles);
             AttachedFairyLights = Mathf.Max(0, attachedFairyLights);
             IsStarPlaced = isStarPlaced;
-            Completion01 = ComputeCompletion01(isTrunkUpright, AttachedBranches, TotalBranchSockets, isStarPlaced);
+            PlacedPresents = Mathf.Max(0, placedPresents);
+            TargetPresents = Mathf.Max(0, targetPresents);
+            Completion01 = ComputeCompletion01(isTrunkUpright, AttachedBranches, TotalBranchSockets, isStarPlaced, PlacedPresents, TargetPresents);
             Accuracy01 = Mathf.Clamp01(accuracy01);
         }
 
@@ -42,10 +48,13 @@ namespace ChristmasTree
             bool isTrunkUpright,
             int attachedBranches,
             int totalBranchSockets,
-            bool isStarPlaced)
+            bool isStarPlaced,
+            int placedPresents = 0,
+            int targetPresents = 0)
         {
             const float trunkWeight = 0.10f;
-            const float branchesWeight = 0.75f;
+            const float branchesWeight = 0.65f;
+            const float presentsWeight = 0.10f;
             const float starWeight = 0.15f;
 
             float total = 0f;
@@ -54,6 +63,9 @@ namespace ChristmasTree
 
             if (totalBranchSockets > 0)
                 total += branchesWeight * Mathf.Clamp01((float)Mathf.Max(0, attachedBranches) / totalBranchSockets);
+
+            if (targetPresents > 0)
+                total += presentsWeight * Mathf.Clamp01((float)Mathf.Max(0, placedPresents) / targetPresents);
 
             if (isStarPlaced)
                 total += starWeight;
@@ -69,6 +81,8 @@ namespace ChristmasTree
                 && AttachedBaubles == other.AttachedBaubles
                 && AttachedFairyLights == other.AttachedFairyLights
                 && IsStarPlaced == other.IsStarPlaced
+                && PlacedPresents == other.PlacedPresents
+                && TargetPresents == other.TargetPresents
                 && Mathf.Approximately(Completion01, other.Completion01)
                 && Mathf.Approximately(Accuracy01, other.Accuracy01);
         }
@@ -77,14 +91,17 @@ namespace ChristmasTree
 
         public override int GetHashCode()
         {
-            return HashCode.Combine(
-                IsTrunkUpright,
-                AttachedBranches,
-                TotalBranchSockets,
-                AttachedBaubles,
-                AttachedFairyLights,
-                IsStarPlaced,
-                Accuracy01);
+            var hash = new HashCode();
+            hash.Add(IsTrunkUpright);
+            hash.Add(AttachedBranches);
+            hash.Add(TotalBranchSockets);
+            hash.Add(AttachedBaubles);
+            hash.Add(AttachedFairyLights);
+            hash.Add(IsStarPlaced);
+            hash.Add(PlacedPresents);
+            hash.Add(TargetPresents);
+            hash.Add(Accuracy01);
+            return hash.ToHashCode();
         }
     }
 }

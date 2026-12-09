@@ -129,6 +129,11 @@ namespace ChristmasTree.Networking
             RequestReleaseServerRpc(velocity, angularVelocity);
         }
 
+        public void RequestReleaseAtPose(Vector3 worldPos, Quaternion worldRot)
+        {
+            RequestReleaseAtPoseServerRpc(worldPos, worldRot);
+        }
+
         public void RequestAttachSocket(AttachSocket socket)
         {
             if (socket == null)
@@ -211,6 +216,23 @@ namespace ChristmasTree.Networking
 
             if (grabbableItem != null)
                 grabbableItem.ReleaseLoose(velocity, angularVelocity);
+        }
+
+        [ServerRpc(RequireOwnership = false)]
+        private void RequestReleaseAtPoseServerRpc(Vector3 worldPos, Quaternion worldRot, NetworkConnection sender = null)
+        {
+            if (Owner != null && Owner.IsValid && sender != null && Owner.ClientId != sender.ClientId)
+                return;
+
+            RemoveOwnership();
+            SyncedState.Value = new NetItemState
+            {
+                Mode = NetAttachMode.Loose,
+                HolderClientId = -1
+            };
+
+            if (grabbableItem != null)
+                grabbableItem.ReleaseLooseAtPose(worldPos, worldRot);
         }
 
         [ServerRpc(RequireOwnership = false)]

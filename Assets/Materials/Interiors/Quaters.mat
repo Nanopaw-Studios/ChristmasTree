@@ -75,6 +75,10 @@ Material:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _HeightMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _MainTex:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
@@ -151,6 +155,10 @@ Material:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _TopHeightMap:
+        m_Texture: {fileID: 2800000, guid: e243d4ab6dfa4044b95983169f26f240, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _TopMap:
         m_Texture: {fileID: 2800000, guid: 95d707438930a5648ad0fa21585fcca2, type: 3}
         m_Scale: {x: 1, y: 1}
@@ -207,6 +215,9 @@ Material:
     - _ObjectSpace: 0
     - _OcclusionStrength: 1
     - _Parallax: 0.005
+    - _ParallaxAO: 1
+    - _ParallaxHeight: 0
+    - _ParallaxSteps: 16
     - _PosXBumpScale: 1
     - _PosXMetallic: 0
     - _PosXScale: 0.5
@@ -227,6 +238,7 @@ Material:
     - _Surface: 0
     - _TopBumpScale: 1
     - _TopMetallic: 0
+    - _TopParallaxHeight: 0.015
     - _TopScale: 0.5
     - _TopSmoothness: 0.25
     - _TriplanarSharpness: 12

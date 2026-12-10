@@ -50,6 +50,10 @@ Material:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _HeightMap:
+        m_Texture: {fileID: 2800000, guid: 5ac5def741616a04cb7e7bc6f4d3ab2c, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _MainTex:
         m_Texture: {fileID: 2800000, guid: f89792018369df141bd70f742dc0010a, type: 3}
         m_Scale: {x: 1, y: 1}
@@ -115,6 +119,9 @@ Material:
     - _ObjectSpace: 0
     - _OcclusionStrength: 1
     - _Parallax: 0.005
+    - _ParallaxAO: 0.55
+    - _ParallaxHeight: 0.055
+    - _ParallaxSteps: 20
     - _QueueOffset: 0
     - _ReceiveShadows: 1
     - _ScreenSpaceReflections: 1

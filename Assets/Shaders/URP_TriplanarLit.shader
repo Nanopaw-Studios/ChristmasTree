@@ -27,6 +27,12 @@ Shader "Universal Render Pipeline/Custom/TriplanarLit"
         [HDR] _ZoneHighlightColor ("Zone Highlight Color", Color) = (0.35, 0.95, 0.65, 1)
         _ZoneBandMinMax ("Zone World Y Band (min, max, feather, useBand)", Vector) = (0, 100, 2.0, 0)
         _ZoneAimPoint ("Zone Aim Point (xyz, radius)", Vector) = (0, 0, 0, 0)
+
+        [Header(Parallax Occlusion Mapping)]
+        _HeightMap ("Height Map", 2D) = "white" {}
+        _ParallaxHeight ("Parallax Height", Range(0, 0.15)) = 0.0
+        _ParallaxSteps ("Parallax Steps", Range(4, 32)) = 16
+        _ParallaxAO ("Parallax Cavity AO", Range(0, 1)) = 0.45
     }
 
     SubShader
@@ -92,6 +98,7 @@ Shader "Universal Render Pipeline/Custom/TriplanarLit"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "ParallaxOcclusion.hlsl"
 
             TEXTURE2D(_BaseMap);
             SAMPLER(sampler_BaseMap);
@@ -101,6 +108,8 @@ Shader "Universal Render Pipeline/Custom/TriplanarLit"
             SAMPLER(sampler_TopMap);
             TEXTURE2D(_TopBumpMap);
             SAMPLER(sampler_TopBumpMap);
+            TEXTURE2D(_HeightMap);
+            SAMPLER(sampler_HeightMap);
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseMap_ST;
@@ -127,6 +136,9 @@ Shader "Universal Render Pipeline/Custom/TriplanarLit"
                 half4 _ZoneHighlightColor;
                 float4 _ZoneBandMinMax;
                 float4 _ZoneAimPoint;
+                float _ParallaxHeight;
+                float _ParallaxSteps;
+                half _ParallaxAO;
             CBUFFER_END
 
             struct Attributes
@@ -251,9 +263,52 @@ Shader "Universal Render Pipeline/Custom/TriplanarLit"
                 float3 weights = pow(abs(sampleNorm), _TriplanarSharpness);
                 weights /= max(weights.x + weights.y + weights.z, 0.0001);
 
-                half3 baseTex = SampleTriplanar(TEXTURE2D_ARGS(_BaseMap, sampler_BaseMap), samplePos, weights);
+                float3 viewDirWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
+                half3 baseTex;
+                float3 blendedNorm;
+                half pomAO = 1.0h;
+                if (_ParallaxHeight > 0.0001)
+                {
+                    float3 viewDirSample = normalize(_ObjectSpace > 0.5 ? TransformWorldToObjectDir(viewDirWS) : viewDirWS);
+                    float3 viewX = float3(viewDirSample.z * (sampleNorm.x >= 0.0 ? 1.0 : -1.0), viewDirSample.y, abs(viewDirSample.x));
+                    float3 viewY = float3(viewDirSample.x, viewDirSample.z * (sampleNorm.y >= 0.0 ? 1.0 : -1.0), abs(viewDirSample.y));
+                    float3 viewZ = float3(viewDirSample.x * (sampleNorm.z >= 0.0 ? 1.0 : -1.0), viewDirSample.y, abs(viewDirSample.z));
+
+                    float2 rawX = samplePos.zy * _TriplanarScale;
+                    float2 rawY = samplePos.xz * _TriplanarScale;
+                    float2 rawZ = samplePos.xy * _TriplanarScale;
+                    float2 dxX = ddx(rawX), dyX = ddy(rawX);
+                    float2 dxY = ddx(rawY), dyY = ddy(rawY);
+                    float2 dxZ = ddx(rawZ), dyZ = ddy(rawZ);
+
+                    float hX = 1.0, hY = 1.0, hZ = 1.0;
+                    float2 uvX = ComputeParallaxOcclusionUV(TEXTURE2D_ARGS(_HeightMap, sampler_HeightMap), rawX, dxX, dyX, viewX, _ParallaxHeight, (int)_ParallaxSteps, hX);
+                    float2 uvY = ComputeParallaxOcclusionUV(TEXTURE2D_ARGS(_HeightMap, sampler_HeightMap), rawY, dxY, dyY, viewY, _ParallaxHeight, (int)_ParallaxSteps, hY);
+                    float2 uvZ = ComputeParallaxOcclusionUV(TEXTURE2D_ARGS(_HeightMap, sampler_HeightMap), rawZ, dxZ, dyZ, viewZ, _ParallaxHeight, (int)_ParallaxSteps, hZ);
+
+                    half3 cX = SAMPLE_TEXTURE2D_GRAD(_BaseMap, sampler_BaseMap, uvX, dxX, dyX).rgb;
+                    half3 cY = SAMPLE_TEXTURE2D_GRAD(_BaseMap, sampler_BaseMap, uvY, dxY, dyY).rgb;
+                    half3 cZ = SAMPLE_TEXTURE2D_GRAD(_BaseMap, sampler_BaseMap, uvZ, dxZ, dyZ).rgb;
+                    baseTex = cX * weights.x + cY * weights.y + cZ * weights.z;
+
+                    half3 tX = UnpackNormalScale(SAMPLE_TEXTURE2D_GRAD(_BumpMap, sampler_BumpMap, uvX, dxX, dyX), _BumpScale);
+                    half3 tY = UnpackNormalScale(SAMPLE_TEXTURE2D_GRAD(_BumpMap, sampler_BumpMap, uvY, dxY, dyY), _BumpScale);
+                    half3 tZ = UnpackNormalScale(SAMPLE_TEXTURE2D_GRAD(_BumpMap, sampler_BumpMap, uvZ, dxZ, dyZ), _BumpScale);
+                    float3 nX = float3(tX.xy + sampleNorm.zy, abs(tX.z) * sampleNorm.x);
+                    float3 nY = float3(tY.xy + sampleNorm.xz, abs(tY.z) * sampleNorm.y);
+                    float3 nZ = float3(tZ.xy + sampleNorm.xy, abs(tZ.z) * sampleNorm.z);
+                    blendedNorm = normalize(nX.zyx * weights.x + nY.xzy * weights.y + nZ.xyz * weights.z);
+
+                    float blendedH = hX * weights.x + hY * weights.y + hZ * weights.z;
+                    pomAO = lerp(1.0h, saturate(0.45h + 0.55h * (half)blendedH), _ParallaxAO);
+                }
+                else
+                {
+                    baseTex = SampleTriplanar(TEXTURE2D_ARGS(_BaseMap, sampler_BaseMap), samplePos, weights);
+                    blendedNorm = SampleTriplanarNormal(TEXTURE2D_ARGS(_BumpMap, sampler_BumpMap), samplePos, sampleNorm, weights, _BumpScale);
+                }
+
                 half3 albedo = baseTex * _BaseColor.rgb;
-                float3 blendedNorm = SampleTriplanarNormal(TEXTURE2D_ARGS(_BumpMap, sampler_BumpMap), samplePos, sampleNorm, weights, _BumpScale);
                 float3 baseNormalWS = _ObjectSpace > 0.5 ? normalize(TransformObjectToWorldNormal(blendedNorm)) : blendedNorm;
 
                 if (_TopBlend > 0.001h)
@@ -273,7 +328,7 @@ Shader "Universal Render Pipeline/Custom/TriplanarLit"
                 InputData inputData = (InputData)0;
                 inputData.positionWS = input.positionWS;
                 inputData.normalWS = finalNormalWS;
-                inputData.viewDirectionWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
+                inputData.viewDirectionWS = viewDirWS;
                 inputData.shadowCoord = TransformWorldToShadowCoord(input.positionWS);
                 inputData.fogCoord = InitializeInputDataFog(float4(input.positionWS, 1.0), input.fogFactor);
                 inputData.bakedGI = SAMPLE_GI(input.staticLightmapUV, input.vertexSH, finalNormalWS);
@@ -284,7 +339,7 @@ Shader "Universal Render Pipeline/Custom/TriplanarLit"
                 surfaceData.albedo = albedo;
                 surfaceData.metallic = _Metallic;
                 surfaceData.smoothness = _Smoothness;
-                surfaceData.occlusion = 1.0h;
+                surfaceData.occlusion = pomAO;
                 surfaceData.emission = _EmissionColor.rgb;
                 surfaceData.alpha = 1.0h;
 
@@ -522,6 +577,9 @@ Shader "Universal Render Pipeline/Custom/TriplanarLit"
                 half4 _ZoneHighlightColor;
                 float4 _ZoneBandMinMax;
                 float4 _ZoneAimPoint;
+                float _ParallaxHeight;
+                float _ParallaxSteps;
+                half _ParallaxAO;
             CBUFFER_END
 
             struct Attributes

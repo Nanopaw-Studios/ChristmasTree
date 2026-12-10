@@ -89,6 +89,14 @@ Shader "Universal Render Pipeline/Custom/SixFaceTriplanarLit"
         _NegZScale ("Back (-Z) Tile Scale", Float) = 0.5
         _NegZSmoothness ("Back (-Z) Smoothness", Range(0, 1)) = 0.25
         _NegZMetallic ("Back (-Z) Metallic", Range(0, 1)) = 0.0
+
+        [Header(Parallax Occlusion Mapping)]
+        _HeightMap ("Default Height Map", 2D) = "white" {}
+        _ParallaxHeight ("Default Parallax Height", Range(0, 0.15)) = 0.0
+        _TopHeightMap ("Top (+Y) Height Map", 2D) = "white" {}
+        _TopParallaxHeight ("Top (+Y) Parallax Height", Range(0, 0.15)) = 0.0
+        _ParallaxSteps ("Parallax Steps", Range(4, 32)) = 16
+        _ParallaxAO ("Parallax Cavity AO", Range(0, 1)) = 0.5
     }
 
     SubShader
@@ -153,6 +161,7 @@ Shader "Universal Render Pipeline/Custom/SixFaceTriplanarLit"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "ParallaxOcclusion.hlsl"
 
             TEXTURE2D(_BaseMap);
             SAMPLER(sampler_BaseMap);
@@ -177,6 +186,8 @@ Shader "Universal Render Pipeline/Custom/SixFaceTriplanarLit"
             TEXTURE2D(_NegZMap);
             TEXTURE2D(_NegZBumpMap);
             TEXTURE2D(_NegZEmissionMap);
+            TEXTURE2D(_HeightMap);
+            TEXTURE2D(_TopHeightMap);
 
             CBUFFER_START(UnityPerMaterial)
                 float _TriplanarSharpness;
@@ -237,6 +248,11 @@ Shader "Universal Render Pipeline/Custom/SixFaceTriplanarLit"
                 float _NegZScale;
                 half _NegZSmoothness;
                 half _NegZMetallic;
+
+                float _ParallaxHeight;
+                float _TopParallaxHeight;
+                float _ParallaxSteps;
+                half _ParallaxAO;
             CBUFFER_END
 
             struct Attributes
@@ -266,27 +282,47 @@ Shader "Universal Render Pipeline/Custom/SixFaceTriplanarLit"
                 half3 emission;
                 half smoothness;
                 half metallic;
+                half ao;
             };
 
             FaceSample SampleFace(
                 TEXTURE2D_PARAM(albedoTex, albedoSamp),
                 TEXTURE2D_PARAM(bumpTex, bumpSamp),
                 TEXTURE2D_PARAM(emitTex, emitSamp),
+                TEXTURE2D_PARAM(heightTex, heightSamp),
                 half4 tint,
                 half bumpScale,
                 half4 emitTint,
                 float tileScale,
                 half smooth,
                 half metal,
-                float2 uv)
+                float2 uv,
+                float3 viewDirPlane,
+                float parallaxHeight)
             {
                 FaceSample o;
                 float2 scaledUV = uv * tileScale * _BaseMap_ST.xy + _BaseMap_ST.zw;
-                o.albedo = SAMPLE_TEXTURE2D(albedoTex, albedoSamp, scaledUV).rgb * tint.rgb;
-                o.tangentNormal = UnpackNormalScale(SAMPLE_TEXTURE2D(bumpTex, bumpSamp, scaledUV), bumpScale);
-                o.emission = SAMPLE_TEXTURE2D(emitTex, emitSamp, scaledUV).rgb * emitTint.rgb;
+                float2 uvDx = ddx(scaledUV);
+                float2 uvDy = ddy(scaledUV);
+                float finalHeight = 1.0;
+                if (parallaxHeight > 0.0001)
+                {
+                    scaledUV = ComputeParallaxOcclusionUV(
+                        TEXTURE2D_ARGS(heightTex, heightSamp),
+                        scaledUV,
+                        uvDx,
+                        uvDy,
+                        viewDirPlane,
+                        parallaxHeight,
+                        (int)_ParallaxSteps,
+                        finalHeight);
+                }
+                o.albedo = SAMPLE_TEXTURE2D_GRAD(albedoTex, albedoSamp, scaledUV, uvDx, uvDy).rgb * tint.rgb;
+                o.tangentNormal = UnpackNormalScale(SAMPLE_TEXTURE2D_GRAD(bumpTex, bumpSamp, scaledUV, uvDx, uvDy), bumpScale);
+                o.emission = SAMPLE_TEXTURE2D_GRAD(emitTex, emitSamp, scaledUV, uvDx, uvDy).rgb * emitTint.rgb;
                 o.smoothness = smooth;
                 o.metallic = metal;
+                o.ao = parallaxHeight > 0.0001 ? lerp(1.0h, saturate(0.45h + 0.55h * (half)finalHeight), _ParallaxAO) : 1.0h;
                 return o;
             }
 
@@ -322,37 +358,45 @@ Shader "Universal Render Pipeline/Custom/SixFaceTriplanarLit"
                 half3 w = pow(abs(sampleNorm), _TriplanarSharpness);
                 w /= max(w.x + w.y + w.z, 1e-4);
 
+                float3 viewDirWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
+                float3 viewDirSample = normalize(_ObjectSpace > 0.5 ? TransformWorldToObjectDir(viewDirWS) : viewDirWS);
+
+                float3 viewX = float3(viewDirSample.z * (sampleNorm.x >= 0.0 ? 1.0 : -1.0), viewDirSample.y, abs(viewDirSample.x));
+                float3 viewY = float3(viewDirSample.x, viewDirSample.z * (sampleNorm.y >= 0.0 ? 1.0 : -1.0), abs(viewDirSample.y));
+                float3 viewZ = float3(viewDirSample.x * (sampleNorm.z >= 0.0 ? 1.0 : -1.0), viewDirSample.y, abs(viewDirSample.z));
+
                 // X Axis (+X / -X)
                 FaceSample fx;
                 if (sampleNorm.x >= 0.0 && _UsePosXFace > 0.5)
-                    fx = SampleFace(TEXTURE2D_ARGS(_PosXMap, sampler_BaseMap), TEXTURE2D_ARGS(_PosXBumpMap, sampler_BaseMap), TEXTURE2D_ARGS(_PosXEmissionMap, sampler_BaseMap), _PosXColor, _PosXBumpScale, _PosXEmissionColor, _PosXScale, _PosXSmoothness, _PosXMetallic, samplePos.zy);
+                    fx = SampleFace(TEXTURE2D_ARGS(_PosXMap, sampler_BaseMap), TEXTURE2D_ARGS(_PosXBumpMap, sampler_BaseMap), TEXTURE2D_ARGS(_PosXEmissionMap, sampler_BaseMap), TEXTURE2D_ARGS(_HeightMap, sampler_BaseMap), _PosXColor, _PosXBumpScale, _PosXEmissionColor, _PosXScale, _PosXSmoothness, _PosXMetallic, samplePos.zy, viewX, 0.0);
                 else if (sampleNorm.x < 0.0 && _UseNegXFace > 0.5)
-                    fx = SampleFace(TEXTURE2D_ARGS(_NegXMap, sampler_BaseMap), TEXTURE2D_ARGS(_NegXBumpMap, sampler_BaseMap), TEXTURE2D_ARGS(_NegXEmissionMap, sampler_BaseMap), _NegXColor, _NegXBumpScale, _NegXEmissionColor, _NegXScale, _NegXSmoothness, _NegXMetallic, samplePos.zy);
+                    fx = SampleFace(TEXTURE2D_ARGS(_NegXMap, sampler_BaseMap), TEXTURE2D_ARGS(_NegXBumpMap, sampler_BaseMap), TEXTURE2D_ARGS(_NegXEmissionMap, sampler_BaseMap), TEXTURE2D_ARGS(_HeightMap, sampler_BaseMap), _NegXColor, _NegXBumpScale, _NegXEmissionColor, _NegXScale, _NegXSmoothness, _NegXMetallic, samplePos.zy, viewX, 0.0);
                 else
-                    fx = SampleFace(TEXTURE2D_ARGS(_BaseMap, sampler_BaseMap), TEXTURE2D_ARGS(_BumpMap, sampler_BaseMap), TEXTURE2D_ARGS(_EmissionMap, sampler_BaseMap), _BaseColor, _BumpScale, _EmissionColor, _BaseScale, _BaseSmoothness, _BaseMetallic, samplePos.zy);
+                    fx = SampleFace(TEXTURE2D_ARGS(_BaseMap, sampler_BaseMap), TEXTURE2D_ARGS(_BumpMap, sampler_BaseMap), TEXTURE2D_ARGS(_EmissionMap, sampler_BaseMap), TEXTURE2D_ARGS(_HeightMap, sampler_BaseMap), _BaseColor, _BumpScale, _EmissionColor, _BaseScale, _BaseSmoothness, _BaseMetallic, samplePos.zy, viewX, _ParallaxHeight);
 
                 // Y Axis (+Y / -Y)
                 FaceSample fy;
                 if (sampleNorm.y >= 0.0 && _UseTopFace > 0.5)
-                    fy = SampleFace(TEXTURE2D_ARGS(_TopMap, sampler_BaseMap), TEXTURE2D_ARGS(_TopBumpMap, sampler_BaseMap), TEXTURE2D_ARGS(_TopEmissionMap, sampler_BaseMap), _TopColor, _TopBumpScale, _TopEmissionColor, _TopScale, _TopSmoothness, _TopMetallic, samplePos.xz);
+                    fy = SampleFace(TEXTURE2D_ARGS(_TopMap, sampler_BaseMap), TEXTURE2D_ARGS(_TopBumpMap, sampler_BaseMap), TEXTURE2D_ARGS(_TopEmissionMap, sampler_BaseMap), TEXTURE2D_ARGS(_TopHeightMap, sampler_BaseMap), _TopColor, _TopBumpScale, _TopEmissionColor, _TopScale, _TopSmoothness, _TopMetallic, samplePos.xz, viewY, _TopParallaxHeight);
                 else if (sampleNorm.y < 0.0 && _UseBottomFace > 0.5)
-                    fy = SampleFace(TEXTURE2D_ARGS(_BottomMap, sampler_BaseMap), TEXTURE2D_ARGS(_BottomBumpMap, sampler_BaseMap), TEXTURE2D_ARGS(_BottomEmissionMap, sampler_BaseMap), _BottomColor, _BottomBumpScale, _BottomEmissionColor, _BottomScale, _BottomSmoothness, _BottomMetallic, samplePos.xz);
+                    fy = SampleFace(TEXTURE2D_ARGS(_BottomMap, sampler_BaseMap), TEXTURE2D_ARGS(_BottomBumpMap, sampler_BaseMap), TEXTURE2D_ARGS(_BottomEmissionMap, sampler_BaseMap), TEXTURE2D_ARGS(_HeightMap, sampler_BaseMap), _BottomColor, _BottomBumpScale, _BottomEmissionColor, _BottomScale, _BottomSmoothness, _BottomMetallic, samplePos.xz, viewY, 0.0);
                 else
-                    fy = SampleFace(TEXTURE2D_ARGS(_BaseMap, sampler_BaseMap), TEXTURE2D_ARGS(_BumpMap, sampler_BaseMap), TEXTURE2D_ARGS(_EmissionMap, sampler_BaseMap), _BaseColor, _BumpScale, _EmissionColor, _BaseScale, _BaseSmoothness, _BaseMetallic, samplePos.xz);
+                    fy = SampleFace(TEXTURE2D_ARGS(_BaseMap, sampler_BaseMap), TEXTURE2D_ARGS(_BumpMap, sampler_BaseMap), TEXTURE2D_ARGS(_EmissionMap, sampler_BaseMap), TEXTURE2D_ARGS(_HeightMap, sampler_BaseMap), _BaseColor, _BumpScale, _EmissionColor, _BaseScale, _BaseSmoothness, _BaseMetallic, samplePos.xz, viewY, _ParallaxHeight);
 
                 // Z Axis (+Z / -Z)
                 FaceSample fz;
                 if (sampleNorm.z >= 0.0 && _UsePosZFace > 0.5)
-                    fz = SampleFace(TEXTURE2D_ARGS(_PosZMap, sampler_BaseMap), TEXTURE2D_ARGS(_PosZBumpMap, sampler_BaseMap), TEXTURE2D_ARGS(_PosZEmissionMap, sampler_BaseMap), _PosZColor, _PosZBumpScale, _PosZEmissionColor, _PosZScale, _PosZSmoothness, _PosZMetallic, samplePos.xy);
+                    fz = SampleFace(TEXTURE2D_ARGS(_PosZMap, sampler_BaseMap), TEXTURE2D_ARGS(_PosZBumpMap, sampler_BaseMap), TEXTURE2D_ARGS(_PosZEmissionMap, sampler_BaseMap), TEXTURE2D_ARGS(_HeightMap, sampler_BaseMap), _PosZColor, _PosZBumpScale, _PosZEmissionColor, _PosZScale, _PosZSmoothness, _PosZMetallic, samplePos.xy, viewZ, 0.0);
                 else if (sampleNorm.z < 0.0 && _UseNegZFace > 0.5)
-                    fz = SampleFace(TEXTURE2D_ARGS(_NegZMap, sampler_BaseMap), TEXTURE2D_ARGS(_NegZBumpMap, sampler_BaseMap), TEXTURE2D_ARGS(_NegZEmissionMap, sampler_BaseMap), _NegZColor, _NegZBumpScale, _NegZEmissionColor, _NegZScale, _NegZSmoothness, _NegZMetallic, samplePos.xy);
+                    fz = SampleFace(TEXTURE2D_ARGS(_NegZMap, sampler_BaseMap), TEXTURE2D_ARGS(_NegZBumpMap, sampler_BaseMap), TEXTURE2D_ARGS(_NegZEmissionMap, sampler_BaseMap), TEXTURE2D_ARGS(_HeightMap, sampler_BaseMap), _NegZColor, _NegZBumpScale, _NegZEmissionColor, _NegZScale, _NegZSmoothness, _NegZMetallic, samplePos.xy, viewZ, 0.0);
                 else
-                    fz = SampleFace(TEXTURE2D_ARGS(_BaseMap, sampler_BaseMap), TEXTURE2D_ARGS(_BumpMap, sampler_BaseMap), TEXTURE2D_ARGS(_EmissionMap, sampler_BaseMap), _BaseColor, _BumpScale, _EmissionColor, _BaseScale, _BaseSmoothness, _BaseMetallic, samplePos.xy);
+                    fz = SampleFace(TEXTURE2D_ARGS(_BaseMap, sampler_BaseMap), TEXTURE2D_ARGS(_BumpMap, sampler_BaseMap), TEXTURE2D_ARGS(_EmissionMap, sampler_BaseMap), TEXTURE2D_ARGS(_HeightMap, sampler_BaseMap), _BaseColor, _BumpScale, _EmissionColor, _BaseScale, _BaseSmoothness, _BaseMetallic, samplePos.xy, viewZ, _ParallaxHeight);
 
                 half3 albedo = fx.albedo * w.x + fy.albedo * w.y + fz.albedo * w.z;
                 half3 emission = fx.emission * w.x + fy.emission * w.y + fz.emission * w.z;
                 half smoothness = fx.smoothness * w.x + fy.smoothness * w.y + fz.smoothness * w.z;
                 half metallic = fx.metallic * w.x + fy.metallic * w.y + fz.metallic * w.z;
+                half occlusion = fx.ao * w.x + fy.ao * w.y + fz.ao * w.z;
 
                 // Whiteout normal swizzle per triplanar axis (sign-corrected for negative faces)
                 float3 tX = fx.tangentNormal;
@@ -374,7 +418,7 @@ Shader "Universal Render Pipeline/Custom/SixFaceTriplanarLit"
                 InputData inputData = (InputData)0;
                 inputData.positionWS = input.positionWS;
                 inputData.normalWS = finalNormalWS;
-                inputData.viewDirectionWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
+                inputData.viewDirectionWS = viewDirWS;
                 inputData.shadowCoord = TransformWorldToShadowCoord(input.positionWS);
                 inputData.fogCoord = InitializeInputDataFog(float4(input.positionWS, 1.0), input.fogFactor);
                 inputData.bakedGI = SAMPLE_GI(input.staticLightmapUV, input.vertexSH, finalNormalWS);
@@ -385,7 +429,7 @@ Shader "Universal Render Pipeline/Custom/SixFaceTriplanarLit"
                 surfaceData.albedo = albedo;
                 surfaceData.metallic = metallic;
                 surfaceData.smoothness = smoothness;
-                surfaceData.occlusion = 1.0h;
+                surfaceData.occlusion = occlusion;
                 surfaceData.emission = emission;
                 surfaceData.alpha = 1.0h;
 

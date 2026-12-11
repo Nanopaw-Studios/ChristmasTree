@@ -210,7 +210,7 @@ namespace ChristmasTree
                     return;
             }
 
-            targetDoor.ServerSetOpen(false);
+            targetDoor.ServerScheduleClose();
         }
 
         public void OnInteract()

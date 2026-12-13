@@ -6,8 +6,9 @@ namespace ChristmasTree
 {
     public class TreeStateTracker : MonoBehaviour
     {
-        [SerializeField] private float presentCheckRadius = 5.5f;
+        [SerializeField] private float presentCheckRadius = 15.0f;
         [SerializeField] private int targetBranchCount = 26;
+        [SerializeField] private int targetPresentCount = 6;
 
         private readonly Dictionary<string, AttachSocket> _sockets = new Dictionary<string, AttachSocket>();
         private readonly List<AttachSocket> _socketList = new List<AttachSocket>();
@@ -21,6 +22,7 @@ namespace ChristmasTree
         public bool HasFinaleCompleted { get; private set; }
 
         public int TotalBranchSockets { get; private set; }
+        public int TargetPresentCount => Mathf.Max(1, targetPresentCount);
         public int FilledBranchSockets { get; private set; }
         public int FilledBaubles { get; private set; }
         public int FilledFairyLights { get; private set; }

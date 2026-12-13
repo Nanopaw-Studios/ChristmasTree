@@ -407,6 +407,19 @@ namespace ChristmasTree
                 SetGlowState(true);
         }
 
+        public void ReleaseLooseAtPose(Vector3 worldPos, Quaternion worldRot)
+        {
+            transform.SetPositionAndRotation(worldPos, worldRot);
+            ReleaseLoose(Vector3.zero, Vector3.zero);
+            if (rb != null)
+            {
+                rb.position = worldPos;
+                rb.rotation = worldRot;
+                rb.linearVelocity = Vector3.zero;
+                rb.angularVelocity = Vector3.zero;
+            }
+        }
+
         public void ReleaseLoose(Vector3 velocity, Vector3 angularVelocity)
         {
             bool wasAttached = State == ItemState.Attached;

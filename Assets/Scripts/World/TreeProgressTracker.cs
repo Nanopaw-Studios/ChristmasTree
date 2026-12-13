@@ -119,7 +119,9 @@ namespace ChristmasTree
                 Mathf.Max(0, treeState.FilledBaubles),
                 Mathf.Max(0, treeState.FilledFairyLights),
                 treeState.IsStarPlaced,
-                treeState.TreeAccuracy01);
+                treeState.TreeAccuracy01,
+                Mathf.Max(0, treeState.CountPresentsNearTree()),
+                treeState.TargetPresentCount);
         }
     }
 }

@@ -58,6 +58,13 @@ namespace ChristmasTree
         private bool _aimingAtInvalidTreeSurface;
         private string _invalidSurfaceReason;
         private bool _freeAttachInHighlightedZone;
+        private bool _hasPresentStackTarget;
+        private GrabbableItem _targetedPresentBase;
+        private Vector3 _presentStackPos;
+        private Quaternion _presentStackRot;
+        private float _presentStackTargetYaw;
+        private float _presentStackSmoothYaw;
+        private bool _presentStackYawInitialized;
 
         public void SetUpgradeReachMultiplier(float multiplier) => _upgradeReachMultiplier = Mathf.Clamp(multiplier, 0.5f, 3.0f);
 
@@ -284,7 +291,12 @@ namespace ChristmasTree
                 {
                     float scrollY = mouse.scroll.ReadValue().y;
                     if (Mathf.Abs(scrollY) > 0.01f)
-                        _holdDistanceAdjust = Mathf.Clamp(_holdDistanceAdjust + Mathf.Sign(scrollY) * 0.45f, -1.0f, 5.0f);
+                    {
+                        if (_hasPresentStackTarget)
+                            _presentStackTargetYaw += Mathf.Sign(scrollY) * 18f;
+                        else
+                            _holdDistanceAdjust = Mathf.Clamp(_holdDistanceAdjust + Mathf.Sign(scrollY) * 0.45f, -1.0f, 5.0f);
+                    }
                 }
 
                 bool wasInitialHold = _isInitialGrabHold;
@@ -333,18 +345,20 @@ namespace ChristmasTree
                             ? (_freeAttachInHighlightedZone || _targetedSocket != null
                                 ? $"Release [LMB / E] Attach {_heldItem.DisplayName}"
                                 : $"Release [LMB / E] Attach {_heldItem.DisplayName} (Off-Zone)")
-                            : (_aimingAtInvalidTreeSurface
-                                ? _invalidSurfaceReason
-                                : (_targetedSaplingPlot != null
-                                    ? $"Release [LMB / E] Plant {_heldItem.DisplayName}"
-                                    : $"Holding {_heldItem.DisplayName} — [LMB / E] Drop | [RMB] Throw | [Scroll] Distance"));
+                            : (_hasPresentStackTarget
+                                ? $"Release [LMB / E] Stack {_heldItem.DisplayName} | [Scroll] Rotate | [RMB] Throw"
+                                : (_aimingAtInvalidTreeSurface
+                                    ? _invalidSurfaceReason
+                                    : (_targetedSaplingPlot != null
+                                        ? $"Release [LMB / E] Plant {_heldItem.DisplayName}"
+                                        : $"Holding {_heldItem.DisplayName} — [LMB / E] Drop | [RMB] Throw | [Scroll] Distance")));
                         HasInteractTarget = true;
 
                         if (throwDown)
                             ThrowHeldItem();
                         else if (primaryDown && Time.time - _grabbedAtTime > 0.12f)
                             ReleaseOrAttachHeldItem();
-                        else if (primaryUp && wasInitialHold && (_targetedSocket != null || _hasFreeAttach || _targetedSaplingPlot != null || Time.time - _grabbedAtTime > 0.45f))
+                        else if (primaryUp && wasInitialHold && (_targetedSocket != null || _hasFreeAttach || _hasPresentStackTarget || _targetedSaplingPlot != null || Time.time - _grabbedAtTime > 0.45f))
                             ReleaseOrAttachHeldItem();
                     }
                 }
@@ -666,12 +680,21 @@ namespace ChristmasTree
             _invalidSurfaceReason = string.Empty;
             _targetedSaplingPlot = null;
             _targetedToolTarget = null;
+            _hasPresentStackTarget = false;
+            _targetedPresentBase = null;
 
             if (_heldItem == null || playerCamera == null)
             {
                 TreePlacementZoneController.Instance?.ClearHighlight();
                 if (_ghostPreviewObj != null)
                     _ghostPreviewObj.SetActive(false);
+                return;
+            }
+
+            if (_heldItem.Category == ItemCategory.Present)
+            {
+                TreePlacementZoneController.Instance?.ClearHighlight();
+                UpdatePresentStackDiscovery();
                 return;
             }
 
@@ -914,6 +937,97 @@ namespace ChristmasTree
                 _ghostPreviewObj.SetActive(false);
         }
 
+        private void UpdatePresentStackDiscovery()
+        {
+            if (_heldItem == null || playerCamera == null)
+            {
+                _presentStackYawInitialized = false;
+                if (_ghostPreviewObj != null)
+                    _ghostPreviewObj.SetActive(false);
+                return;
+            }
+
+            Ray ray = new Ray(playerCamera.transform.position, playerCamera.transform.forward);
+            float maxDist = reachDistance * _upgradeReachMultiplier + 2.5f;
+            int count = Physics.RaycastNonAlloc(ray, _surfaceHitBuffer, maxDist, ~(1 << 2), QueryTriggerInteraction.Ignore);
+
+            for (int i = 1; i < count; i++)
+            {
+                RaycastHit key = _surfaceHitBuffer[i];
+                int j = i - 1;
+                while (j >= 0 && _surfaceHitBuffer[j].distance > key.distance)
+                {
+                    _surfaceHitBuffer[j + 1] = _surfaceHitBuffer[j];
+                    j--;
+                }
+                _surfaceHitBuffer[j + 1] = key;
+            }
+
+            GrabbableItem validTarget = null;
+            Collider targetCollider = null;
+            for (int i = 0; i < count; i++)
+            {
+                Collider col = _surfaceHitBuffer[i].collider;
+                if (col == null || IsPlayerCollider(col) || col.transform.IsChildOf(_heldItem.transform))
+                    continue;
+
+                GrabbableItem candidate = col.GetComponentInParent<GrabbableItem>();
+                if (candidate != null
+                    && candidate != _heldItem
+                    && candidate.Category == ItemCategory.Present
+                    && candidate.State == GrabbableItem.ItemState.Loose
+                    && Vector3.Dot(candidate.transform.up, Vector3.up) > 0.65f)
+                {
+                    validTarget = candidate;
+                    targetCollider = col;
+                }
+                break;
+            }
+
+            if (validTarget == null)
+            {
+                _presentStackYawInitialized = false;
+                if (_ghostPreviewObj != null)
+                    _ghostPreviewObj.SetActive(false);
+                return;
+            }
+
+            Vector3 targetUp = validTarget.transform.up.normalized;
+            Vector3 targetTopWorld;
+            BoxCollider targetBox = targetCollider as BoxCollider ?? validTarget.GetComponentInChildren<BoxCollider>();
+            if (targetBox != null)
+                targetTopWorld = targetBox.transform.TransformPoint(targetBox.center + Vector3.up * (targetBox.size.y * 0.5f));
+            else
+                targetTopWorld = new Vector3(validTarget.transform.position.x, targetCollider.bounds.max.y, validTarget.transform.position.z);
+
+            float heldBottomOffset = _heldItem.BottomExtent;
+            BoxCollider heldBox = _heldItem.GetComponentInChildren<BoxCollider>();
+            if (heldBox != null)
+                heldBottomOffset = Mathf.Max(0f, (heldBox.size.y * 0.5f - heldBox.center.y) * heldBox.transform.lossyScale.y);
+
+            if (!_presentStackYawInitialized)
+            {
+                _presentStackTargetYaw = validTarget.transform.eulerAngles.y;
+                _presentStackSmoothYaw = _presentStackTargetYaw;
+                _presentStackYawInitialized = true;
+            }
+
+            float smoothT = 1f - Mathf.Exp(-14f * Time.deltaTime);
+            _presentStackSmoothYaw = Mathf.Lerp(_presentStackSmoothYaw, _presentStackTargetYaw, smoothT);
+
+            _presentStackPos = targetTopWorld + targetUp * (heldBottomOffset + 0.005f);
+            _presentStackRot = Quaternion.FromToRotation(Vector3.up, targetUp) * Quaternion.Euler(0f, _presentStackSmoothYaw, 0f);
+            _hasPresentStackTarget = true;
+            _targetedPresentBase = validTarget;
+
+            if (_ghostPreviewObj != null)
+            {
+                _ghostPreviewObj.SetActive(true);
+                _ghostPreviewObj.transform.localScale = _heldItem.transform.localScale;
+                _ghostPreviewObj.transform.SetPositionAndRotation(_presentStackPos, _presentStackRot);
+            }
+        }
+
         private bool TryRaycastTreeSurface(Vector3 origin, Vector3 dir, float maxDistance, out RaycastHit closestHit)
         {
             closestHit = default;
@@ -1111,6 +1225,9 @@ namespace ChristmasTree
             Transform freeParent = _freeAttachParent;
             Vector3 freePos = _freeAttachPos;
             Quaternion freeRot = _freeAttachRot;
+            bool stackPresent = _hasPresentStackTarget;
+            Vector3 stackPos = _presentStackPos;
+            Quaternion stackRot = _presentStackRot;
 
             _heldItem = null;
             if (playerController != null)
@@ -1147,6 +1264,15 @@ namespace ChristmasTree
                 if (ChristmasAudio.Instance != null)
                     ChristmasAudio.Instance.PlayAttach(item.Category);
                 playerController?.AddCameraShake(0.045f);
+            }
+            else if (stackPresent)
+            {
+                if (isNet)
+                    netItem.RequestReleaseAtPose(stackPos, stackRot);
+                else
+                    item.ReleaseLooseAtPose(stackPos, stackRot);
+                if (ChristmasAudio.Instance != null)
+                    ChristmasAudio.Instance.PlayDrop();
             }
             else
             {
@@ -1195,7 +1321,8 @@ namespace ChristmasTree
         {
             DestroyGhostPreview();
             bool isSapling = _heldItem != null && _heldItem.GetComponent<SaplingItem>() != null;
-            if (_heldItem == null || _heldItem.GetComponent<FairyLightSpool>() != null || (_heldItem.SocketType == SocketType.None && !isSapling) || _heldItem.VisualRoot == null)
+            bool isPresent = _heldItem != null && _heldItem.Category == ItemCategory.Present;
+            if (_heldItem == null || _heldItem.GetComponent<FairyLightSpool>() != null || (_heldItem.SocketType == SocketType.None && !isSapling && !isPresent) || _heldItem.VisualRoot == null)
                 return;
 
             _ghostPreviewObj = Instantiate(_heldItem.VisualRoot.gameObject);
@@ -1267,6 +1394,9 @@ namespace ChristmasTree
             _invalidSurfaceReason = string.Empty;
             _targetedSaplingPlot = null;
             _targetedToolTarget = null;
+            _hasPresentStackTarget = false;
+            _targetedPresentBase = null;
+            _presentStackYawInitialized = false;
             DestroyGhostPreview();
         }
 

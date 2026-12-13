@@ -560,6 +560,7 @@ namespace ChristmasTree
 
             RaycastHit[] directHits = Physics.RaycastAll(ray, rayReach, layerMask, QueryTriggerInteraction.Collide);
             System.Array.Sort(directHits, (a, b) => a.distance.CompareTo(b.distance));
+            Transform firstSolidBlocker = null;
             for (int i = 0; i < directHits.Length; i++)
             {
                 Collider col = directHits[i].collider;
@@ -568,6 +569,9 @@ namespace ChristmasTree
 
                 if (IsValidTargetCollider(col))
                 {
+                    if (firstSolidBlocker != null && (col.GetComponentInParent<Economy.ShopButtonInteractable>() == null || !col.transform.IsChildOf(firstSolidBlocker)))
+                        break;
+
                     if (Vector3.Distance(directHits[i].point, originPos) <= baseReach + 0.75f
                         && Vector3.Dot(directHits[i].point - originPos, ray.direction) >= -0.35f)
                     {
@@ -577,8 +581,8 @@ namespace ChristmasTree
                     continue;
                 }
 
-                if (!col.isTrigger)
-                    break;
+                if (!col.isTrigger && firstSolidBlocker == null)
+                    firstSolidBlocker = col.transform;
             }
 
             RaycastHit[] hits = Physics.SphereCastAll(ray, 0.18f, rayReach, layerMask, QueryTriggerInteraction.Collide);
@@ -592,6 +596,8 @@ namespace ChristmasTree
                 if (Vector3.Distance(hits[i].point, originPos) > baseReach + 0.75f)
                     continue;
                 if (Vector3.Dot(hits[i].point - originPos, ray.direction) < -0.35f)
+                    continue;
+                if (col.GetComponentInParent<Economy.ShopButtonInteractable>() != null)
                     continue;
 
                 if (hits[i].distance < closest)

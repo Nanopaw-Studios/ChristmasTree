@@ -811,6 +811,7 @@ GameObject:
   - component: {fileID: 5385126766906805944}
   - component: {fileID: 5130267805096448575}
   - component: {fileID: 1434139269561152778}
+  - component: {fileID: 6514034267423200014}
   m_Layer: 0
   m_Name: NetworkElfPlayer
   m_TagString: Untagged
@@ -892,6 +893,7 @@ MonoBehaviour:
   thirdPersonOffset: {x: 0.45, y: 0.45, z: -3.2}
   thirdPersonCamRadius: 0.22
   thirdPersonWallPadding: 0.12
+  mouseSmoothing: 18
   sprintFovBoost: 5.5
   headbobAmplitude: 0.045
   headbobFrequency: 9.5
@@ -1035,8 +1037,12 @@ MonoBehaviour:
   _networkObjectCache: {fileID: 3876833787425723294}
   maxFatigue: 100
   sleepRecoveryAmount: 45
+  passOutRecoveryAmount: 55
   baseMissedSleepGain: 30
   consecutiveMissedBonus: 15
+  baseFatiguePerMinute: 3.2
+  exertionFatiguePerMinute: 4.5
+  passOutThreshold: 100
   slightlyTiredThreshold: 25
   tiredThreshold: 50
   exhaustedThreshold: 75
@@ -1066,6 +1072,25 @@ MonoBehaviour:
   restAnchor: {fileID: 7549955586375427357}
   networkPlayer: {fileID: 0}
   playerGrabber: {fileID: 0}
+  scanTetherRadius: 2.8
+  lanyardSegments: 12
+  lanyardWidth: 0.018
+  lanyardColor: {r: 0.68, g: 0.12, b: 0.14, a: 1}
+--- !u!114 &6514034267423200014
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1133707662653189156}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e08f701c54b9c94faff074f27e66bd6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ChristmasTree.PlayerNameTag
+  heightOffset: 1.15
+  maxVisibleDistance: 28
+  showForLocalInThirdPerson: 1
 --- !u!1 &1183862602485123854
 GameObject:
   m_ObjectHideFlags: 0

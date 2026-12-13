@@ -1,3 +1,4 @@
+using System;
 using ChristmasTree.Shifts;
 using FishNet.Object;
 using FishNet.Object.Synchronizing;
@@ -8,6 +9,34 @@ namespace ChristmasTree.Networking
 {
     public class NetworkElfPlayer : NetworkBehaviour
     {
+        public const string PrefNameSource = "Menu_NameSource";
+
+        public static event Action OnNameSourcePreferenceChanged;
+
+        public static bool UseDiscordDisplayName
+        {
+            get => PlayerPrefs.GetInt(PrefNameSource, 0) == 1;
+            set
+            {
+                int next = value ? 1 : 0;
+                if (PlayerPrefs.GetInt(PrefNameSource, 0) == next)
+                    return;
+                PlayerPrefs.SetInt(PrefNameSource, next);
+                PlayerPrefs.Save();
+                OnNameSourcePreferenceChanged?.Invoke();
+            }
+        }
+
+        public static string ResolveLocalPreferredName(int ownerId)
+        {
+            if (UseDiscordDisplayName && LaymsDiscordRPC.current != null && LaymsDiscordRPC.current.HasLocalDiscordName)
+                return LaymsDiscordRPC.current.LocalDiscordDisplayName;
+
+            if (SteamLobbyManager.Instance != null && !string.IsNullOrWhiteSpace(SteamLobbyManager.Instance.LocalSteamName))
+                return SteamLobbyManager.Instance.LocalSteamName;
+
+            return $"Elf {ownerId}";
+        }
         [SerializeField] private ElfPlayerController playerController;
         [SerializeField] private PlayerGrabber playerGrabber;
         [SerializeField] private ActiveRagdollController activeRagdoll;
@@ -75,12 +104,18 @@ namespace ChristmasTree.Networking
             AssignedRoomIndex.Value = -1;
             AssignedRoomIndex.OnChange += HandleAssignedRoomChanged;
             SyncedRagdolled.OnChange += OnRagdollStateChanged;
+
+            if (GetComponent<PlayerNameTag>() == null)
+                gameObject.AddComponent<PlayerNameTag>();
         }
 
         private void OnDestroy()
         {
             AssignedRoomIndex.OnChange -= HandleAssignedRoomChanged;
             SyncedRagdolled.OnChange -= OnRagdollStateChanged;
+            OnNameSourcePreferenceChanged -= HandleLocalNameSourceChanged;
+            if (LaymsDiscordRPC.current != null)
+                LaymsDiscordRPC.current.OnConnected -= HandleLocalNameSourceChanged;
         }
 
         public override void OnStartServer()
@@ -114,10 +149,15 @@ namespace ChristmasTree.Networking
                 if (playerAudioListener != null)
                     playerAudioListener.enabled = true;
 
-                string localName = SteamLobbyManager.Instance != null
-                    ? SteamLobbyManager.Instance.LocalSteamName
-                    : $"Elf {OwnerId}";
-                SetPlayerName(localName);
+                OnNameSourcePreferenceChanged -= HandleLocalNameSourceChanged;
+                OnNameSourcePreferenceChanged += HandleLocalNameSourceChanged;
+                if (LaymsDiscordRPC.current != null)
+                {
+                    LaymsDiscordRPC.current.OnConnected -= HandleLocalNameSourceChanged;
+                    LaymsDiscordRPC.current.OnConnected += HandleLocalNameSourceChanged;
+                }
+
+                RefreshLocalPlayerName();
 
                 var hud = FindAnyObjectByType<PrototypeHUD>();
                 if (hud != null)
@@ -168,6 +208,9 @@ namespace ChristmasTree.Networking
             base.OnStopClient();
             if (IsOwner)
             {
+                OnNameSourcePreferenceChanged -= HandleLocalNameSourceChanged;
+                if (LaymsDiscordRPC.current != null)
+                    LaymsDiscordRPC.current.OnConnected -= HandleLocalNameSourceChanged;
                 SetMenuCameraEnabled(true);
                 Cursor.lockState = CursorLockMode.None;
                 Cursor.visible = true;
@@ -228,6 +271,19 @@ namespace ChristmasTree.Networking
             {
                 ApplyRemoteState();
             }
+        }
+
+        public void RefreshLocalPlayerName()
+        {
+            if (!IsOwner && IsSpawned)
+                return;
+            SetPlayerName(ResolveLocalPreferredName(OwnerId));
+        }
+
+        private void HandleLocalNameSourceChanged()
+        {
+            if (IsSpawned && IsOwner)
+                RefreshLocalPlayerName();
         }
 
         private void SetPlayerName(string playerName)

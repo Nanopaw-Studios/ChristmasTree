@@ -1,3 +1,4 @@
+using ChristmasTree.UI;
 using FishNet;
 using UnityEngine;
 using UnityEngine.UI;
@@ -89,23 +90,24 @@ namespace ChristmasTree.Networking
             rt.sizeDelta = new Vector2(310f, 325f);
 
             Image bg = _panelRoot.GetComponent<Image>();
-            bg.color = new Color(0.08f, 0.11f, 0.16f, 0.90f);
+            EvergreenUITheme.StyleWoodPanel(bg);
+            EvergreenUITheme.AddTopAccentRail(_panelRoot.transform);
 
             float y = -12f;
-            CreateLabel(_panelRoot.transform, font, "MULTIPLAYER (APPID 480)", 14, FontStyle.Bold, new Vector2(12f, y), new Vector2(286f, 22f), new Color(1f, 0.88f, 0.35f, 1f));
+            CreateLabel(_panelRoot.transform, font, "MULTIPLAYER (APPID 480)", 14, FontStyle.Bold, new Vector2(12f, y), new Vector2(286f, 22f), EvergreenUITheme.Gold);
             y -= 24f;
 
-            _statusText = CreateLabel(_panelRoot.transform, font, "Initializing...", 12, FontStyle.Normal, new Vector2(12f, y), new Vector2(286f, 20f), Color.white);
+            _statusText = CreateLabel(_panelRoot.transform, font, "Initializing...", 12, FontStyle.Normal, new Vector2(12f, y), new Vector2(286f, 20f), EvergreenUITheme.LabelActive);
             y -= 20f;
 
-            _lobbyIdText = CreateLabel(_panelRoot.transform, font, "Lobby ID: —", 11, FontStyle.Normal, new Vector2(12f, y), new Vector2(286f, 18f), new Color(0.75f, 0.9f, 1f, 1f));
+            _lobbyIdText = CreateLabel(_panelRoot.transform, font, "Lobby ID: —", 11, FontStyle.Normal, new Vector2(12f, y), new Vector2(286f, 18f), EvergreenUITheme.Cream);
             y -= 26f;
 
-            CreateButton(_panelRoot.transform, font, "Host (Steam Lobby)", new Vector2(12f, y), new Vector2(138f, 30f), new Color(0.18f, 0.52f, 0.28f, 1f), () =>
+            CreateButton(_panelRoot.transform, font, "Host (Steam Lobby)", new Vector2(12f, y), new Vector2(138f, 30f), EvergreenUITheme.WoodGreenTint, () =>
             {
                 SteamLobbyManager.Instance?.HostSteamLobby();
             });
-            _inviteButton = CreateButton(_panelRoot.transform, font, "Invite Friends", new Vector2(160f, y), new Vector2(138f, 30f), new Color(0.22f, 0.42f, 0.65f, 1f), () =>
+            _inviteButton = CreateButton(_panelRoot.transform, font, "Invite Friends", new Vector2(160f, y), new Vector2(138f, 30f), EvergreenUITheme.WoodButtonTint, () =>
             {
                 SteamLobbyManager.Instance?.InviteFriends();
             });
@@ -114,11 +116,11 @@ namespace ChristmasTree.Networking
             _joinInput = CreateInputField(_panelRoot.transform, font, "Lobby ID / SteamID / IP...", new Vector2(12f, y), new Vector2(286f, 28f));
             y -= 34f;
 
-            CreateButton(_panelRoot.transform, font, "Join (Steam)", new Vector2(12f, y), new Vector2(138f, 28f), new Color(0.24f, 0.45f, 0.68f, 1f), () =>
+            CreateButton(_panelRoot.transform, font, "Join (Steam)", new Vector2(12f, y), new Vector2(138f, 28f), EvergreenUITheme.WoodButtonTint, () =>
             {
                 SteamLobbyManager.Instance?.JoinSteamByCode(_joinInput.text);
             });
-            _copyLobbyButton = CreateButton(_panelRoot.transform, font, "Copy Lobby ID", new Vector2(160f, y), new Vector2(138f, 28f), new Color(0.32f, 0.36f, 0.45f, 1f), () =>
+            _copyLobbyButton = CreateButton(_panelRoot.transform, font, "Copy Lobby ID", new Vector2(160f, y), new Vector2(138f, 28f), EvergreenUITheme.WoodButtonTint, () =>
             {
                 if (SteamLobbyManager.Instance != null && SteamLobbyManager.Instance.IsInLobby)
                 {
@@ -129,21 +131,21 @@ namespace ChristmasTree.Networking
             });
             y -= 38f;
 
-            CreateLabel(_panelRoot.transform, font, "LOCAL TESTING (TUGBOAT)", 11, FontStyle.Bold, new Vector2(12f, y), new Vector2(286f, 18f), new Color(0.75f, 0.8f, 0.88f, 1f));
+            CreateLabel(_panelRoot.transform, font, "LOCAL TESTING (TUGBOAT)", 11, FontStyle.Bold, new Vector2(12f, y), new Vector2(286f, 18f), EvergreenUITheme.LabelMuted);
             y -= 22f;
 
-            CreateButton(_panelRoot.transform, font, "Host Local", new Vector2(12f, y), new Vector2(138f, 28f), new Color(0.36f, 0.44f, 0.24f, 1f), () =>
+            CreateButton(_panelRoot.transform, font, "Host Local", new Vector2(12f, y), new Vector2(138f, 28f), EvergreenUITheme.WoodGreenTint, () =>
             {
                 SteamLobbyManager.Instance?.HostLocal();
             });
-            CreateButton(_panelRoot.transform, font, "Join Local", new Vector2(160f, y), new Vector2(138f, 28f), new Color(0.36f, 0.38f, 0.52f, 1f), () =>
+            CreateButton(_panelRoot.transform, font, "Join Local", new Vector2(160f, y), new Vector2(138f, 28f), EvergreenUITheme.WoodButtonTint, () =>
             {
                 string ip = string.IsNullOrWhiteSpace(_joinInput.text) ? "127.0.0.1" : _joinInput.text;
                 SteamLobbyManager.Instance?.JoinLocal(ip);
             });
             y -= 36f;
 
-            _disconnectButton = CreateButton(_panelRoot.transform, font, "Disconnect", new Vector2(12f, y), new Vector2(286f, 28f), new Color(0.62f, 0.22f, 0.22f, 1f), () =>
+            _disconnectButton = CreateButton(_panelRoot.transform, font, "Disconnect", new Vector2(12f, y), new Vector2(286f, 28f), EvergreenUITheme.WoodCrimsonTint, () =>
             {
                 SteamLobbyManager.Instance?.Disconnect();
             });
@@ -181,7 +183,6 @@ namespace ChristmasTree.Networking
             rt.anchoredPosition = pos;
             rt.sizeDelta = sizeDelta;
 
-            go.GetComponent<Image>().color = bgColor;
             var btn = go.GetComponent<Button>();
             btn.onClick.AddListener(onClick);
 
@@ -198,9 +199,10 @@ namespace ChristmasTree.Networking
             txt.text = caption;
             txt.fontSize = 12;
             txt.fontStyle = FontStyle.Bold;
-            txt.color = Color.white;
+            txt.color = EvergreenUITheme.LabelActive;
             txt.alignment = TextAnchor.MiddleCenter;
 
+            EvergreenUITheme.StyleWoodButton(btn, bgColor);
             return btn;
         }
 
@@ -215,7 +217,10 @@ namespace ChristmasTree.Networking
             rt.anchoredPosition = pos;
             rt.sizeDelta = sizeDelta;
 
-            go.GetComponent<Image>().color = new Color(0.16f, 0.20f, 0.27f, 1f);
+            go.GetComponent<Image>().color = EvergreenUITheme.InputBg;
+            var outline = go.AddComponent<UnityEngine.UI.Outline>();
+            outline.effectColor = EvergreenUITheme.FrameBorder;
+            outline.effectDistance = new Vector2(1.5f, -1.5f);
             var input = go.GetComponent<InputField>();
 
             var phGo = new GameObject("Placeholder", typeof(RectTransform), typeof(Text));

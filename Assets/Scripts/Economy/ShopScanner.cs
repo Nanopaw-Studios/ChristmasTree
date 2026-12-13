@@ -44,9 +44,17 @@ namespace ChristmasTree.Economy
 
         public bool CanInteract => true;
 
-        public string PromptText => IsScanning.Value
-            ? "Click [LMB / E] Stop Scanning"
-            : "Click [LMB / E] Start Scanning";
+        public string PromptText
+        {
+            get
+            {
+                if (IsScanning.Value)
+                    return "Click [LMB / E] Remove Tag";
+                if (ScannerInteractable.IsLocalBadgeBusy(this, IsScanning.Value))
+                    return "Remove tag from other scanner first";
+                return "Click [LMB / E] Start Scanning";
+            }
+        }
 
         private void Awake()
         {
@@ -105,6 +113,11 @@ namespace ChristmasTree.Economy
                 var localBadge = FindAnyObjectByType<PlayerBadgeController>();
                 if (!IsScanning.Value)
                 {
+                    if (localBadge != null && localBadge.IsScanning)
+                    {
+                        ShowTagInUseFeedback();
+                        return;
+                    }
                     var player = FindAnyObjectByType<NetworkElfPlayer>();
                     string name = ResolvePlayerName(player, 0);
                     IsScanning.Value = true;
@@ -136,6 +149,12 @@ namespace ChristmasTree.Economy
 
             if (!IsScanning.Value)
             {
+                if (ScannerInteractable.IsClientScanningElsewhere(clientId, this))
+                {
+                    TagInUseTargetRpc(sender);
+                    return;
+                }
+
                 NetworkElfPlayer player = FindPlayerForClient(clientId);
                 if (player == null)
                     return;
@@ -163,6 +182,22 @@ namespace ChristmasTree.Economy
         private void RequestReleaseServerRpc()
         {
             ClearCustomerAuthority();
+        }
+
+        [TargetRpc]
+        private void TagInUseTargetRpc(NetworkConnection target)
+        {
+            ShowTagInUseFeedback();
+        }
+
+        private static void ShowTagInUseFeedback()
+        {
+            if (ChristmasAudio.Instance != null)
+                ChristmasAudio.Instance.PlaySwitchLocked();
+
+            var hud = FindAnyObjectByType<PrototypeHUD>();
+            if (hud != null)
+                hud.ShowToast("Remove your tag from the other scanner first!", 2.2f);
         }
 
         private void SetCustomerAuthority(int clientId, string customerName)

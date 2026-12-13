@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 
 namespace ChristmasTree.Editor
@@ -64,58 +65,236 @@ namespace ChristmasTree.Editor
             return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
         }
 
+        [MenuItem("Tools/Christmas Tree/Rebuild Trunk Mesh")]
+        public static void RebuildTrunkMeshInPlace()
+        {
+            Mesh built = CreateTrunkMesh();
+            string path = $"{MeshFolder}/TrunkMesh.asset";
+            Mesh existing = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+            if (existing == null)
+            {
+                EnsureFolder(MeshFolder);
+                AssetDatabase.CreateAsset(built, path);
+                existing = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+            }
+            else
+            {
+                existing.Clear();
+                existing.vertices = built.vertices;
+                existing.normals = built.normals;
+                existing.tangents = built.tangents;
+                existing.uv = built.uv;
+                existing.triangles = built.triangles;
+                existing.RecalculateBounds();
+                Object.DestroyImmediate(built);
+                EditorUtility.SetDirty(existing);
+            }
+
+            GameObject trunkObj = GameObject.Find("/Tree & Gameplay/TreeRoot/TrunkPivot/TrunkMeshObj");
+            if (trunkObj != null)
+            {
+                trunkObj.isStatic = false;
+                GameObjectUtility.SetStaticEditorFlags(trunkObj, 0);
+
+                MeshFilter mf = trunkObj.GetComponent<MeshFilter>();
+                if (mf != null)
+                    mf.sharedMesh = existing;
+
+                MeshRenderer mr = trunkObj.GetComponent<MeshRenderer>();
+                if (mr != null)
+                {
+                    mr.lightmapIndex = -1;
+                    mr.realtimeLightmapIndex = -1;
+                    EditorUtility.SetDirty(mr);
+                }
+
+                MeshCollider mc = trunkObj.GetComponent<MeshCollider>();
+                if (mc != null)
+                {
+                    mc.convex = false;
+                    mc.sharedMesh = null;
+                    mc.sharedMesh = existing;
+                    EditorUtility.SetDirty(mc);
+                }
+                EditorUtility.SetDirty(trunkObj);
+            }
+
+            EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
+            EditorSceneManager.SaveScene(EditorSceneManager.GetActiveScene());
+            AssetDatabase.SaveAssets();
+        }
+
         public static Mesh CreateTrunkMesh()
         {
-            const int sides = 12;
-            const int rings = 8;
+            const int radialSegments = 36;
+            const int heightSegments = 56;
             const float height = 54.0f;
-            const float baseRadius = 3.8f;
-            const float topRadius = 0.9f;
+            const float baseRadius = 3.42f;
+            const float topRadius = 0.62f;
 
+            int stride = radialSegments + 1;
             var verts = new List<Vector3>();
-            var tris = new List<int>();
             var uvs = new List<Vector2>();
+            var tris = new List<int>();
 
-            for (int r = 0; r < rings; r++)
+            for (int r = 0; r <= heightSegments; r++)
             {
-                float t0 = (float)r / rings;
-                float t1 = (float)(r + 1) / rings;
-                float y0 = t0 * height;
-                float y1 = t1 * height;
-                float r0 = Mathf.Lerp(baseRadius, topRadius, t0);
-                float r1 = Mathf.Lerp(baseRadius, topRadius, t1);
+                float t = (float)r / heightSegments;
+                float y = t * height;
 
-                for (int s = 0; s < sides; s++)
+                float swayEnvelope = Mathf.Sin(t * Mathf.PI);
+                float cx = Mathf.Sin(t * Mathf.PI * 2.2f) * 0.28f * swayEnvelope;
+                float cz = Mathf.Cos(t * Mathf.PI * 1.7f + 0.8f) * 0.22f * swayEnvelope;
+
+                float baseTaper = Mathf.Lerp(topRadius, baseRadius, Mathf.Pow(1f - t, 0.88f));
+                float rootFactor = Mathf.Pow(Mathf.Clamp01(1f - t / 0.20f), 1.8f) * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(y / 1.4f));
+                float whorl = Mathf.Pow(0.5f + 0.5f * Mathf.Sin(t * Mathf.PI * 18f), 4f) * 0.06f * (1f - 0.5f * t);
+
+                for (int s = 0; s <= radialSegments; s++)
                 {
-                    float a0 = (float)s / sides * Mathf.PI * 2f;
-                    float a1 = (float)(s + 1) / sides * Mathf.PI * 2f;
+                    float uFrac = (float)s / radialSegments;
+                    float angle = uFrac * Mathf.PI * 2f;
+                    float cosA = Mathf.Cos(angle);
+                    float sinA = Mathf.Sin(angle);
 
-                    Vector3 p00 = new Vector3(Mathf.Cos(a0) * r0, y0, Mathf.Sin(a0) * r0);
-                    Vector3 p10 = new Vector3(Mathf.Cos(a1) * r0, y0, Mathf.Sin(a1) * r0);
-                    Vector3 p01 = new Vector3(Mathf.Cos(a0) * r1, y1, Mathf.Sin(a0) * r1);
-                    Vector3 p11 = new Vector3(Mathf.Cos(a1) * r1, y1, Mathf.Sin(a1) * r1);
+                    float rootLobes = (0.5f + 0.5f * Mathf.Sin(angle * 6f + 0.4f)) * 0.16f + Mathf.Sin(angle * 3f - 0.9f) * 0.05f;
+                    float furrow = (Mathf.Sin(angle * 8f + t * 5.5f) * 0.055f + Mathf.Cos(angle * 15f - t * 9.0f) * 0.032f) * (1f - 0.55f * t);
 
-                    AddQuadFlat(verts, tris, uvs, p00, p01, p11, p10);
+                    float n1 = Mathf.PerlinNoise(cosA * 1.8f + 3.7f, t * 14f + 1.3f) - 0.5f;
+                    float n2 = Mathf.PerlinNoise(sinA * 3.2f + 9.1f, t * 28f + 5.2f) - 0.5f;
+                    float barkNoise = (n1 * 0.7f + n2 * 0.3f) * (1f - 0.45f * t) * 0.14f;
+
+                    float radius = baseTaper + rootFactor * rootLobes + furrow + whorl + barkNoise;
+                    if (y < 1.4f)
+                        radius = Mathf.Min(radius, 3.52f);
+                    radius = Mathf.Max(0.25f, radius);
+
+                    verts.Add(new Vector3(cx + cosA * radius, y, cz + sinA * radius));
+                    uvs.Add(new Vector2(uFrac * 4f, y / 6.0f));
                 }
             }
 
-            Vector3 topCenter = new Vector3(0f, height, 0f);
-            Vector3 botCenter = Vector3.zero;
-            for (int s = 0; s < sides; s++)
+            for (int r = 0; r < heightSegments; r++)
             {
-                float a0 = (float)s / sides * Mathf.PI * 2f;
-                float a1 = (float)(s + 1) / sides * Mathf.PI * 2f;
-                AddTriFlat(verts, tris, uvs,
-                    topCenter,
-                    new Vector3(Mathf.Cos(a1) * topRadius, height, Mathf.Sin(a1) * topRadius),
-                    new Vector3(Mathf.Cos(a0) * topRadius, height, Mathf.Sin(a0) * topRadius));
-                AddTriFlat(verts, tris, uvs,
-                    botCenter,
-                    new Vector3(Mathf.Cos(a0) * baseRadius, 0f, Mathf.Sin(a0) * baseRadius),
-                    new Vector3(Mathf.Cos(a1) * baseRadius, 0f, Mathf.Sin(a1) * baseRadius));
+                int row0 = r * stride;
+                int row1 = (r + 1) * stride;
+                for (int s = 0; s < radialSegments; s++)
+                {
+                    int i00 = row0 + s;
+                    int i10 = row0 + s + 1;
+                    int i01 = row1 + s;
+                    int i11 = row1 + s + 1;
+
+                    tris.Add(i00);
+                    tris.Add(i01);
+                    tris.Add(i11);
+
+                    tris.Add(i00);
+                    tris.Add(i11);
+                    tris.Add(i10);
+                }
             }
 
-            return BuildMesh("TrunkMesh", verts, tris, uvs);
+            int sideVertexCount = verts.Count;
+
+            int crownBaseStart = verts.Count;
+            for (int s = 0; s <= radialSegments; s++)
+            {
+                Vector3 v = verts[heightSegments * stride + s];
+                verts.Add(v);
+                uvs.Add(new Vector2((float)s / radialSegments * 4f, height / 6.0f));
+            }
+
+            int crownMidStart = verts.Count;
+            float midY = height + 0.22f;
+            float midR = topRadius * 0.48f;
+            for (int s = 0; s <= radialSegments; s++)
+            {
+                float uFrac = (float)s / radialSegments;
+                float angle = uFrac * Mathf.PI * 2f;
+                verts.Add(new Vector3(Mathf.Cos(angle) * midR, midY, Mathf.Sin(angle) * midR));
+                uvs.Add(new Vector2(uFrac * 4f, midY / 6.0f));
+            }
+
+            int apexIdx = verts.Count;
+            verts.Add(new Vector3(0f, height + 0.35f, 0f));
+            uvs.Add(new Vector2(2f, (height + 0.35f) / 6.0f));
+
+            for (int s = 0; s < radialSegments; s++)
+            {
+                int b0 = crownBaseStart + s;
+                int b1 = crownBaseStart + s + 1;
+                int m0 = crownMidStart + s;
+                int m1 = crownMidStart + s + 1;
+
+                tris.Add(b0);
+                tris.Add(m0);
+                tris.Add(m1);
+
+                tris.Add(b0);
+                tris.Add(m1);
+                tris.Add(b1);
+
+                tris.Add(m0);
+                tris.Add(apexIdx);
+                tris.Add(m1);
+            }
+
+            int botCenterIdx = verts.Count;
+            verts.Add(Vector3.zero);
+            uvs.Add(new Vector2(0.5f, 0.5f));
+
+            int botRingStart = verts.Count;
+            for (int s = 0; s <= radialSegments; s++)
+            {
+                Vector3 v = verts[s];
+                verts.Add(v);
+                uvs.Add(new Vector2(v.x * 0.1f + 0.5f, v.z * 0.1f + 0.5f));
+            }
+
+            for (int s = 0; s < radialSegments; s++)
+            {
+                tris.Add(botCenterIdx);
+                tris.Add(botRingStart + s);
+                tris.Add(botRingStart + s + 1);
+            }
+
+            Mesh mesh = new Mesh { name = "TrunkMesh" };
+            mesh.SetVertices(verts);
+            mesh.SetTriangles(tris, 0);
+            mesh.SetUVs(0, uvs);
+            mesh.RecalculateNormals();
+
+            Vector3[] normals = mesh.normals;
+            for (int r = 0; r <= heightSegments; r++)
+            {
+                int first = r * stride;
+                int last = r * stride + radialSegments;
+                Vector3 avg = (normals[first] + normals[last]).normalized;
+                normals[first] = avg;
+                normals[last] = avg;
+            }
+            for (int s = 0; s <= radialSegments; s++)
+            {
+                if (s == 0 || s == radialSegments)
+                {
+                    Vector3 avgBase = (normals[crownBaseStart] + normals[crownBaseStart + radialSegments]).normalized;
+                    normals[crownBaseStart] = avgBase;
+                    normals[crownBaseStart + radialSegments] = avgBase;
+                    Vector3 avgMid = (normals[crownMidStart] + normals[crownMidStart + radialSegments]).normalized;
+                    normals[crownMidStart] = avgMid;
+                    normals[crownMidStart + radialSegments] = avgMid;
+                }
+            }
+            mesh.normals = normals;
+
+            if (sideVertexCount > 0)
+            {
+                mesh.RecalculateBounds();
+                mesh.RecalculateTangents();
+            }
+
+            return mesh;
         }
 
         public static Mesh CreatePineBoughMesh()
